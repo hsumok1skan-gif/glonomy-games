@@ -1142,8 +1142,53 @@
     else { UI.closeSheet('sheet-cell'); return; }
     UI.renderCellSheet(S, V, kid);
   }
+  // 가방 화면 수업 줄의 교시 칩: 보고 있는 가방 날의 요일 d·교시 i 칸을 연다. 처음엔 '매주', 이날만 바꾼 칸이면 '이날만'
+  function openPeriodFix(i) {
+    var kid = curKid();
+    if (!kid) return UI.toast('아이를 먼저 알려 주세요');
+    var k = bagKey(), d = Logic.dow(k);
+    if (d < 1 || d > 5 || !kid.week[d] || !(i >= 0) || i >= kid.week[d].p.length) return;
+    var e = S.dayEdits[Logic.checkKey(kid.id, k)];
+    var dayOver = !!(e && e.p && Object.prototype.hasOwnProperty.call(e.p, i + 1));
+    V.cell = { d: d, i: i, k: k, bag: true, scope: dayOver ? 'day' : 'week' };
+    UI.renderCellSheet(S, V, kid);
+    openSheet('sheet-cell');
+  }
+  function setCellScope(v) {
+    if (!V.cell || !V.cell.bag) return;
+    V.cell.scope = v === 'day' ? 'day' : 'week';
+    UI.renderCellSheet(S, V, curKid());
+  }
+  // 가방 화면에서 연 칸에 넣기: 매주면 시간표(kid.week), 이날만이면 S.dayEdits[...].p[교시번호]. 넣고 나면 시트를 닫는다
+  function setCellFromBag(kid, packId) {
+    var c = V.cell, k = c.k, ck = Logic.checkKey(kid.id, k), n = c.i + 1;
+    packId = packId || null;
+    var wasDone = bagIsDone(kid, k);
+    rememberUndo();
+    var e = S.dayEdits[ck] || { p: {}, after: {} };
+    e.p = e.p || {}; e.after = e.after || {};
+    var msg;
+    if (c.scope === 'day') {
+      if (packId === (kid.week[c.d].p[c.i] || null)) delete e.p[n];
+      else e.p[n] = packId;
+      msg = Logic.shortLabel(k) + ' ' + n + '교시만 ' + (packId ? '바꿨어요' : '빈 칸으로 했어요');
+    } else {
+      kid.week[c.d].p[c.i] = packId;
+      delete e.p[n];   // 매주로 고치면 이 날 같은 칸의 이날만 바꾸기는 지워 고친 과목이 바로 보이게
+      msg = '매주 ' + DATA.DOW[c.d] + '요일 ' + n + '교시를 ' + (packId ? '바꿨어요' : '빈 칸으로 했어요');
+    }
+    if (!Object.keys(e.p).length && !Object.keys(e.after).length) delete S.dayEdits[ck];
+    else S.dayEdits[ck] = e;
+    refreshHistory(kid, k);
+    save();
+    UI.closeSheet('sheet-cell');
+    renderAll();
+    UI.toast(msg, true);
+    if (!wasDone && bagIsDone(kid, k)) completeBag(kid, k);
+  }
   function setCell(packId) {
     var kid = curKid();
+    if (V.cell && V.cell.bag) return setCellFromBag(kid, packId);
     rememberUndo();
     kid.week[V.cell.d].p[V.cell.i] = packId;
     save();
@@ -2049,6 +2094,31 @@
       if (kid.week[d].after.length) openDay(d); else openAfter(d, null);
     },
     'kid-pick': function (b) { S.cur = b.getAttribute('data-id'); V.offset = 0; save(); renderAll(); },
+    // 다 챙겼어요 창에서 동생(형) 가방으로 바로: 창을 닫고 그 아이로 바꿔 챙길 날 가방을 연다
+    'next-kid-bag': function (b) {
+      var id = b.getAttribute('data-id');
+      if (!S.kids.some(function (x) { return x.id === id; })) return;
+      UI.closeSheet('ov-done');
+      S.cur = id; V.offset = 0;
+      save(); renderAll();
+      openBag();
+    },
+    // 가방 시트 위 아이 칩: 시트를 닫지 않고 그 아이의 같은 날 가방으로 바꾼다
+    'bs-kid': function (b) {
+      var id = b.getAttribute('data-id');
+      if (V.kidMode || id === S.cur || !S.kids.some(function (x) { return x.id === id; })) return;
+      S.cur = id;
+      save(); renderAll();
+      var kid = curKid(), bag = Logic.buildBag(S, kid, bagKey());
+      if (!bag.items.length) { UI.closeSheet('sheet-bag'); return UI.toast('이날 챙길 물건이 아직 없어요'); }
+      UI.hideBubble();
+      V.pg.bag = 0;
+      UI.showBagAdd(false);
+      UI.renderBagSheet(S, V, kid, bag);
+      var pg0 = document.querySelector('#bs-pages .pg');
+      if (pg0 && !pg0.querySelector('.check:not(.add-cell)')) { V.pg.bag = 1; UI.renderBagSheet(S, V, kid, bag); }
+      zipOpenBag();
+    },
     'kid-new': function () { openKid(null); },
     'kid-edit': function (b) { openKid(b.getAttribute('data-id')); },
     // 아이 얼굴 고르기 (저장은 submitKid 가 k.avatar 로)
@@ -2182,7 +2252,9 @@
     'cell': function (b) { openCell(+b.getAttribute('data-d'), +b.getAttribute('data-i')); },
     'cell-set': function (b) { setCell(b.getAttribute('data-id')); },
     'cell-clear': function () { setCell(null); },
-    'cell-skip': function () { nextCell(curKid()); },
+    'cell-skip': function () { if (!V.cell.bag) nextCell(curKid()); },
+    'cell-scope': function (b) { setCellScope(b.getAttribute('data-v')); },
+    'period-fix': function (b) { openPeriodFix(+b.getAttribute('data-i')); },
     'cell-copy': function () { UI.renderCopyRow(V.cell.d); },
     'cell-copy-to': function (b) { copyDay(+b.getAttribute('data-d')); },
     'week-paste-open': openWeekPaste,
@@ -2358,7 +2430,7 @@
 
   // 시트 안 동작은 그 시트를 연 뒤에만 (열린 적 없는 시트의 버튼이 눌려도 아무 일 없게)
   var NEED = {
-    'cell-set': 'cell', 'cell-clear': 'cell', 'cell-skip': 'cell', 'cell-copy': 'cell', 'cell-copy-to': 'cell',
+    'cell-set': 'cell', 'cell-clear': 'cell', 'cell-skip': 'cell', 'cell-copy': 'cell', 'cell-copy-to': 'cell', 'cell-scope': 'cell',
     'note-add': 'note', 'note-item-del': 'note', 'note-supply': 'note', 'note-cat': 'note', 'note-q-clear': 'note', 'note-more': 'note', 'note-del': 'note', 'note-parse': 'note',
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
@@ -2431,11 +2503,66 @@
     }
     return true;
   }
+  // ---- 칸을 위로 튕겨 가방에 넣기 (R-82): 칸 그림을 잡고 위로 끌면 손가락을 따라오고, 60px 넘게 올리거나 입구(#bag-mouth)에 놓으면 넣는다 ----
+  var cdrag = null;
+  var CELL_FLICK = 60, CELL_LIFT_START = 8;
+  function cellDragMove(e) {
+    var c = cdrag;
+    if (!c || e.pointerId !== c.pid) return false;
+    var dx = e.clientX - c.x, dy = e.clientY - c.y;
+    if (!c.lift) {
+      if (c.done || !c.ic) return false;   // 이미 챙긴 칸은 위로 끌어도 아무 일도 없다
+      if (dy < 0 && Math.abs(dy) > Math.abs(dx) && -dy >= CELL_LIFT_START) {
+        if (swipe && swipe.drag) { cdrag = null; return false; }   // 이미 옆으로 미는 중이면 쪽 밀기가 먼저
+        c.lift = true;
+        if (press) { clearTimeout(press.timer); press = null; }   // 길게 누르기 취소
+        swipe = null;   // 쪽 밀기 취소
+        c.ic.classList.add('lift');
+        c.el.classList.add('lifting');
+        var pg = c.el.closest('.pager');
+        if (pg) { pg.classList.add('lifting'); c.pager = pg; }
+        try { c.el.setPointerCapture(e.pointerId); } catch (err) { /* 못 잡아도 칸 안에서는 그대로 돈다 */ }
+        UI.hideBubble();
+      } else if (Math.abs(dx) > 10 || dy > 10) { cdrag = null; return false; }   // 옆이나 아래로 움직이면 끌어 올리기가 아니다
+      else return false;
+    }
+    c.ic.style.transform = 'translate(' + Math.round(dx) + 'px, ' + Math.round(dy) + 'px)';
+    return true;
+  }
+  function cellDragUnlift(c) {
+    c.el.classList.remove('lifting');
+    if (c.pager) c.pager.classList.remove('lifting');
+  }
+  function cellDragEnd(e, cancel) {
+    var c = cdrag;
+    if (!c || e.pointerId !== c.pid) return false;
+    cdrag = null;
+    if (!c.lift) return false;
+    eatClick = true;   // 끈 뒤 따라오는 누름은 버린다 (넣었든 돌아왔든)
+    var dy = e.clientY - c.y;
+    var m = $('bag-mouth'), r = m && m.getBoundingClientRect();
+    var inMouth = !!(r && r.width && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+    if (!cancel && (dy <= -CELL_FLICK || inMouth) && !c.el.classList.contains('done')) {
+      // 손가락이 놓은 자리에서 물건이 입구로 날아간다 (UI.fly 가 지금 그림 자리를 잰다)
+      toggleCheck(c.el);
+      c.ic.style.transform = '';   // lift 가 붙은 채 지워서 칸 안 그림은 돌아오는 움직임 없이 제자리
+      void c.ic.offsetWidth;
+      c.ic.classList.remove('lift');
+      cellDragUnlift(c);
+    } else {
+      c.ic.classList.remove('lift');   // 전환을 다시 켜고 제자리로 돌아온다
+      c.ic.style.transform = '';
+      cellDragUnlift(c);
+    }
+    return true;
+  }
   function onDown(e) {
     eatClick = false;
     if (!e.target.closest) return;
     if (sheetDragStart(e)) { swipe = null; return; }
     var cell = e.target.closest('#sheet-bag .check:not(.out-cell):not(.add-cell)');   // '꺼낼 것'·'+ 물건' 칸은 길게 눌러도 그냥 누름
+    if (cell && !(cdrag && cdrag.lift)) cdrag = { el: cell, ic: cell.querySelector('.it-ic'), x: e.clientX, y: e.clientY, pid: e.pointerId, done: cell.classList.contains('done'), lift: false };
+    else if (!cell && !(cdrag && cdrag.lift)) cdrag = null;
     var kidBtn = e.target.closest('#kid-mode');
     if (cell || (kidBtn && V.kidMode)) {
       var el = cell || kidBtn;
@@ -2454,6 +2581,7 @@
   var EDGE_PULL = 0.35, DAY_PULL = 0.5;   // 첫 쪽·끝 쪽 바깥으로 밀 때, 날짜 카드를 밀 때 손가락을 따라오는 비율
   function onMove(e) {
     if (sheetDragMove(e)) return;
+    if (cellDragMove(e)) return;
     if (press &&(Math.abs(e.clientX - press.x) > 10 || Math.abs(e.clientY - press.y) > 10)) { clearTimeout(press.timer); press = null; }
     var s = swipe;
     if (!s || e.pointerId !== s.pid) return;
@@ -2487,6 +2615,7 @@
   }
   function onUp(e) {
     if (sheetDragEnd(e, false)) return;
+    if (cellDragEnd(e, false)) return;
     if (press) { clearTimeout(press.timer); press = null; }
     var s = swipe;
     if (!s || e.pointerId !== s.pid) return;
@@ -2499,6 +2628,7 @@
   }
   function onCancel(e) {
     if (sheetDragEnd(e, true)) return;
+    if (cellDragEnd(e, true)) return;
     if (press) { clearTimeout(press.timer); press = null; }
     var s = swipe;
     if (!s || e.pointerId !== s.pid) return;

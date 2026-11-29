@@ -352,10 +352,15 @@ var UI = (function () {
   }
 
   // 체크 하나를 바꾼 뒤 그 아이 칩만 고친다 (updateBag 은 다시 그리지 않으므로)
-  function updateKidChip(S, kid) {
+  function updateKidChip(S, kid, k) {
+    // 가방 시트 위 칩 줄(#bs-kids)은 시트가 보여 주는 날(k)로 센다
+    var bc = document.querySelector('#bs-kids [data-act="bs-kid"][data-id="' + kid.id + '"]');
+    if (bc && k) updateChipEl(bc, kidChipState(S, kid, k));
     var chip = document.querySelector('#kids [data-act="kid-pick"][data-id="' + kid.id + '"]');
     if (!chip) return;
-    var c = kidChipState(S, kid, Logic.bagDate(new Date(), S.settings));
+    updateChipEl(chip, kidChipState(S, kid, Logic.bagDate(new Date(), S.settings)));
+  }
+  function updateChipEl(chip, c) {
     chip.classList.toggle('kid-done', c.all);
     chip.setAttribute('aria-label', c.label);
     var sp = chip.querySelector('.kid-prog');
@@ -466,13 +471,16 @@ var UI = (function () {
     // 그날 수업 한 줄 · 방과후 한 줄 (이 두 줄만. 입고·빨래·아침은 아래 #extra-line 한 줄로 합친다)
     h += '<div class="day-lines"><div class="dl-col">';
     // 그날 수업 한 줄 (넘치면 옆으로 밀기). 이날만 바꾼 칸에는 '이날' 표
+    // 교시 칩은 버튼: 누르면 그 요일·교시 과목 고르기 시트가 열려 바로 고친다(app.js period-fix). 빈 교시는 '+' 칩
     h += '<div class="strip" aria-label="수업"><span class="lab">수업</span>';
     var any = false;
     bag.periods.forEach(function (p, i) {
       var ch = bag.changedP.indexOf(i) >= 0;
-      if (!p && !ch) return;
-      any = true;
-      h += '<span class="ls' + (ch ? ' changed' : '') + '">' + (i + 1) + '교시 ' + (p ? esc(p) : '없음') + (ch ? DAY_TAG : '') + '</span>';
+      if (p) any = true;
+      var n = i + 1;
+      var al = n + '교시 과목 고치기' + (p ? ', 지금 ' + p : ', 빈 칸') + (ch ? ', 이날만 바꿈' : '');
+      h += '<button class="ls' + (ch ? ' changed' : '') + (p || ch ? '' : ' add') + '" type="button" data-act="period-fix" data-i="' + i + '" aria-label="' + esc(al) + '">' +
+        (p ? n + '교시 ' + esc(p) : (ch ? n + '교시 없음' : '+ ' + n + '교시')) + (ch ? DAY_TAG : '') + '</button>';
     });
     if (!any) h += '<button class="chip" type="button" data-act="go" data-to="week">시간표 넣기 ›</button>';
     h += '</div>';
@@ -625,6 +633,15 @@ var UI = (function () {
     sheet.classList.toggle('kid', !!V.kidMode);
     sheet.classList.toggle('closed', pr.total > 0 && pr.done >= pr.total);
     $('bs-title').innerHTML = kidAvaHTML(kid) + '<span>' + esc(Logic.nameI(kid.name) + ' ' + Logic.dayLabel(bag.date) + ' 가방') + '</span>';
+    // 아이가 둘 이상이면 시트를 닫지 않고 아이를 바꾸는 칩 줄 (아이가 챙겨요 중에는 .adult-only 로 숨는다)
+    var bh = '';
+    if (S.kids.length >= 2) S.kids.forEach(function (o) {
+      var c = kidChipState(S, o, bag.date);
+      bh += '<button class="chip kid-chip' + (o.id === kid.id ? ' on' : '') + (c.all ? ' kid-done' : '') + '" type="button" data-act="bs-kid" data-id="' + esc(o.id) + '" aria-pressed="' + (o.id === kid.id) + '" aria-label="' + esc(c.label) + '">' +
+        kidAvaHTML(o) + esc(o.name) +
+        (c.pr.total ? '<span class="kid-prog" aria-hidden="true">' + (c.all ? '✓' : c.pr.done + '/' + c.pr.total) + '</span>' : '') + '</button>';
+    });
+    $('bs-kids').innerHTML = bh;
     var kb = $('kid-mode');
     kb.setAttribute('aria-pressed', String(!!V.kidMode));
     kb.textContent = V.kidMode ? '아이가 챙겨요 ✓' : '아이가 챙겨요';
@@ -786,7 +803,7 @@ var UI = (function () {
   // (가방 그림 SVG 가 그대로 남아 고리의 stroke-dashoffset·차오름 transition 이 돈다). 못 찾으면 false
   function updateBag(S, kid, bag, name) {
     var pr = Logic.progress(S, kid, bag);
-    updateKidChip(S, kid);
+    updateKidChip(S, kid, bag.date);
     setBagProgress(pr, true);
     var art = document.querySelector('#bag-ring .bag-art');
     if (!art) return false;
@@ -996,6 +1013,24 @@ var UI = (function () {
     $('done-streak-slot').innerHTML = (sk >= 2 ? '<p id="done-streak" class="done-streak">연속 ' + sk + '일 다 챙겼어요</p>' : '') +
       (gp.n ? '<p id="done-goal" class="done-streak">' + (gp.done ? '<b>' + gz + '</b> 받을 차례예요!' : '<b>' + gz + '</b>까지 ' + gp.left + '장 남았어요 (' + gp.got + '/' + gp.n + ')') + '</p>' : '');
     $('done-line').textContent = Logic.shareText(S, kid, Logic.buildBag(S, kid, k));
+    // 형제 가방 이어서: 지금 아이가 아니고, 챙길 날 가방에 물건이 있는데 아직 다 챙기지 않은 첫 아이
+    var nk = nextKidBag(S, kid);
+    $('done-next-slot').innerHTML = nk ?
+      '<button class="btn main wide" type="button" data-act="next-kid-bag" data-id="' + esc(nk.id) + '" aria-label="' + esc(nk.name) + ' 가방도 챙기기">' + esc(nk.name) + ' 가방도 챙기기</button>' : '';
+  }
+  function nextKidBag(S, kid) {
+    var bk = Logic.bagDate(new Date(), S.settings);
+    for (var i = 0; i < S.kids.length; i++) {
+      var o = S.kids[i];
+      if (!o || (kid && o.id === kid.id)) continue;
+      var bag = Logic.buildBag(S, o, bk);
+      if (!bag.items.length) continue;
+      var pr = Logic.progress(S, o, bag);
+      if (pr.done === pr.total) continue;
+      if (Logic.nightDone(S, o, bag)) continue;
+      return o;
+    }
+    return null;
   }
 
   // 다 챙김 창 위로 색종이 24장이 떨어지며 돌고 1.1초 뒤 지운다 (움직임 줄이기면 만들지 않는다)
@@ -1323,8 +1358,22 @@ var UI = (function () {
   // 과목 고르기 시트: 과목 그림 격자 (한 쪽 16칸)
   function renderCellSheet(S, V, kid) {
     var c = V.cell;
-    $('cell-title').textContent = DATA.DOW[c.d] + '요일 ' + (c.i + 1) + '교시';
+    $('cell-title').textContent = (c.bag ? Logic.shortLabel(c.k) : DATA.DOW[c.d] + '요일') + ' ' + (c.i + 1) + '교시';
     var cur = kid.week[c.d].p[c.i];
+    // 가방 화면 수업 줄에서 열었을 때만: 매주(시간표) / 이날만(dayEdits) 고르기. 시간표 탭에서 열면 숨기고 다음 칸으로 넘어간다
+    var scope = $('cell-scope');
+    scope.style.display = c.bag ? '' : 'none';
+    $('cell-skip-btn').style.display = c.bag ? 'none' : '';
+    $('cell-copy-btn').style.display = c.bag ? 'none' : '';
+    if (c.bag) {
+      Array.prototype.forEach.call(scope.querySelectorAll('[data-act="cell-scope"]'), function (b) {
+        var on = b.getAttribute('data-v') === c.scope;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      var e = S.dayEdits[Logic.checkKey(kid.id, c.k)];
+      if (c.scope === 'day' && e && e.p && Object.prototype.hasOwnProperty.call(e.p, c.i + 1)) cur = e.p[c.i + 1];
+    }
     var list = S.packs.filter(function (p) { return p.kind === 'subj'; });
     var pages = [];
     for (var s = 0; s < list.length; s += 16) {

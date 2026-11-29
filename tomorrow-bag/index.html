@@ -63,6 +63,7 @@
         <button class="btn small kid-btn" type="button" id="kid-mode" data-act="kid-mode" aria-pressed="false">아이가 챙겨요</button>
         <button class="icon-btn adult-only" type="button" data-act="close" aria-label="닫기">✕</button>
       </div>
+      <div id="bs-kids" class="chips one-line bs-kids adult-only" role="group" aria-label="아이 바꾸기"></div>
       <div id="bs-band" class="band" data-band="bag" role="group" aria-label="쪽"></div>
       <div id="bs-pages" class="fill"></div>
       <div id="bag-add-row" class="bag-add-row adult-only" hidden>
@@ -92,6 +93,7 @@
     <div id="done-sticker" class="done-sticker"></div>
     <div id="done-streak-slot"></div>
     <p id="done-line" class="tiny done-line"></p>
+    <div id="done-next-slot" class="done-next-slot"></div>
     <button class="btn main wide" type="button" data-act="done-copy">가족에게 보내기</button>
     <div id="done-remind-slot"></div>
     <div class="row" style="margin-top:8px">
@@ -203,12 +205,17 @@
   <div class="sheet" role="dialog" aria-label="과목 고르기">
     <div class="grab"></div>
     <div class="sheet-head"><h2 id="cell-title">월요일 1교시</h2><button class="icon-btn" type="button" data-act="close" aria-label="닫기">✕</button></div>
+    <!-- 가방 화면 수업 줄에서 열었을 때만 보인다 (ui.js renderCellSheet) -->
+    <div id="cell-scope" class="chips one-line cell-scope" role="group" aria-label="어디에 고칠까요" style="display:none">
+      <button class="chip on" type="button" data-act="cell-scope" data-v="week" aria-pressed="true">매주</button>
+      <button class="chip" type="button" data-act="cell-scope" data-v="day" aria-pressed="false">이날만</button>
+    </div>
     <div id="cell-picks" class="fill pick-area"></div>
-    <button class="btn wide" type="button" data-act="cell-skip" style="margin-top:8px">그대로 두고 다음</button>
+    <button class="btn wide" type="button" id="cell-skip-btn" data-act="cell-skip" style="margin-top:8px">그대로 두고 다음</button>
     <div class="row" style="margin-top:8px">
       <button class="btn" type="button" data-act="cell-clear">빈 칸으로</button>
       <span class="spacer"></span>
-      <button class="btn" type="button" data-act="cell-copy">요일 통째로 복사</button>
+      <button class="btn" type="button" id="cell-copy-btn" data-act="cell-copy">요일 통째로 복사</button>
     </div>
     <div id="cell-copy-row" class="chips one-line" style="margin-top:8px"></div>
     <button class="btn wide" type="button" data-act="week-paste-open" style="margin-top:8px">받은 시간표 글로 한 번에 채우기</button>

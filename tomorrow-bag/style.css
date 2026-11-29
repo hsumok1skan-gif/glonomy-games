@@ -199,6 +199,13 @@ body.reduce .slide-in-l, body.reduce .slide-in-r { animation: none; }
 .strip::-webkit-scrollbar { display: none; }
 .strip .lab { flex: none; font-size: var(--t-1); font-weight: 800; color: var(--muted); }
 .strip .ls { flex: none; font-size: var(--t-2); padding: 4px 10px; border-radius: 10px; background: var(--subsoft); }
+/* 수업 줄 교시 칩은 버튼: 누르면 그 칸을 바로 고친다 (app.js period-fix). 빈 교시는 점선 '+' 칩 */
+.strip button.ls { border: 0; margin: 0; min-height: 44px; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; transition: transform 0.1s; }
+.strip button.ls:active { transform: scale(0.95); }
+.strip button.ls:focus-visible { outline: 3px solid var(--sub); outline-offset: 2px; }
+.strip .ls.add { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+body.reduce .strip button.ls { transition: none; }
+.cell-scope { margin-bottom: 8px; }
 .strip .pk { flex: none; font-size: var(--t-2); padding: 4px 10px; border-radius: 10px; background: var(--soft); }
 .strip .pk b { color: var(--accent-deep); }
 /* 수업·방과후 두 줄만 (이날만 바꾸기는 날짜 카드 안 연필 아이콘) */
@@ -307,6 +314,12 @@ body.reduce .group-title.just-done::after { animation: none; display: none; }
 .check[data-g=morning] .it-ic { border-radius: 50%; background: var(--soft); color: var(--gold); }
 .check[data-g=wear] .it-ic { border-radius: 50%; background: var(--subsoft); color: var(--accent-deep); box-shadow: inset 0 0 0 1px var(--sub); }
 .check.done .it-ic { opacity: 0.45; transform: scale(0.85); }
+/* 칸을 위로 튕겨 가방에 넣기 (R-82): 끄는 동안 그림이 손가락을 바로 따라오고 칸·쪽 밖으로 나와 보인다 */
+#sheet-bag .check:not(.out-cell):not(.add-cell) { touch-action: none; }
+.check .it-ic.lift { transition: none; z-index: 5; position: relative; }
+.check.lifting { overflow: visible; z-index: 5; transform: none; }
+.pager.lifting { overflow: visible; clip-path: inset(-100vh 0 0 0); }
+body.reduce #sheet-bag .check .it-ic { transition: none; }
 .check.done .box { opacity: 1; transform: rotate(-12deg); }
 .check.pop .box { animation: stamp 0.3s ease-out; }
 @keyframes stamp { 0% { transform: scale(1.8) rotate(-30deg); opacity: 0; } 70% { transform: scale(0.9) rotate(-10deg); opacity: 1; } 100% { transform: rotate(-12deg); } }
@@ -834,6 +847,9 @@ body.reduce .bad { animation: none; }
 .chips.one-line { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-height: 44px; }
 .chips.one-line::-webkit-scrollbar { display: none; }
 .chips:empty { display: none; }
+.bs-kids { flex: none; margin: 0 0 6px; }
+.done-next-slot:empty { display: none; }
+.done-next-slot .btn { margin-bottom: 8px; }
 /* 이번 주 데리러 가기 (#sheet-guard). 시트가 390×844 에 들어가게 이 칸 안에서만 위아래로 민다 */
 .guard-week { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 2px; max-height: 300px; overflow-y: auto; overscroll-behavior: contain; }
 .guard-week:empty { display: none; }
