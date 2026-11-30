@@ -988,8 +988,9 @@ var UI = (function () {
     });
     $('kid-avatars').innerHTML = h;
   }
-  function stickerHTML(k, big) {
-    var s = DATA.STICKERS[Logic.stickerFor(k)];
+  // si: 붙일 스티커 번호(R-86 아이가 고른 것). 없으면 날짜로 정한 것
+  function stickerHTML(k, big, si) {
+    var s = DATA.STICKERS[Logic.validStk(si) ? si : Logic.stickerFor(k)];
     return '<span class="stk' + (big ? ' big' : '') + '" style="--c:var(' + s.c + ')" role="img" aria-label="' + esc(s.name) + ' 스티커">' +
       stickerPic(s) + (big ? '<span class="sd" aria-hidden="true">' + Logic.shortDay(k) + '</span>' : '') + '</span>';
   }
@@ -998,13 +999,32 @@ var UI = (function () {
     // 밤 알림은 한 번만 권한다. 아이가 챙기는 중이면 어른이 볼 때까지 미룬다
     $('done-remind-slot').innerHTML = (S.settings.remindAsked || kidMode) ? '' :
       '<button class="btn wide" type="button" id="done-remind" data-act="remind-open" style="margin-top:8px">밤 알림 받기</button>';
-    var s = DATA.STICKERS[Logic.stickerFor(k)];
+    // R-86 그날 스티커: 아이가 고른 것(history stk)이 있으면 그것, 없으면 날짜로 정한 것
+    var si = Logic.stickerOf(S.history, kid.id, k);
+    var s = DATA.STICKERS[si];
     // 그 아이가 이 스티커를 처음 받았으면(오늘 기록을 빼면 0장) 모음판에 새로 붙는다고 알린다
-    var si = Logic.stickerFor(k);
-    var first = !Logic.stickerBook(S.history.filter(function (h) { return h.date !== k; }), kid.id)[si];
+    var before = Logic.stickerBook(S.history.filter(function (h) { return h.date !== k; }), kid.id);
+    var first = !before[si];
     $('done-sticker').classList.toggle('first', first);
-    $('done-sticker').innerHTML = stickerHTML(k, true) + '<span class="muted">' + Logic.dayLabel(k) + '<br><b>' + esc(s.name) + '</b> 스티커' +
+    // R-85 큰 스티커는 버튼: 아이가 눌러 아래 이번 주 달력의 그날 칸에 직접 붙인다
+    $('done-sticker').innerHTML = '<button class="stk-btn" type="button" data-act="sticker-stick" data-stk="' + si + '" aria-label="스티커 붙이기">' + stickerHTML(k, true, si) +
+      '<span class="stk-hint" aria-hidden="true">눌러서 붙이기</span></button>' +
+      '<span class="muted">' + Logic.dayLabel(k) + '<br><b>' + esc(s.name) + '</b> 스티커' +
       (first ? '<br><span class="new-stk">새 스티커!</span>' : '') + '</span>';
+    // R-86 스티커 셋 중 고르기: 날짜로 정한 3개(아직 없는 것 1개 이상), 고른 것은 aria-pressed=true. 붙이면(R-85) 잠긴다
+    var picks = Logic.stickerChoices(S.history, kid.id, k), ph = '';
+    picks.forEach(function (n) {
+      var ps = DATA.STICKERS[n], on = n === si, nw = !before[n];
+      ph += '<button class="pick-stk' + (on ? ' on' : '') + (nw ? ' new' : '') + '" type="button" data-act="sticker-pick" data-i="' + n + '" aria-pressed="' + on + '"' +
+        ' aria-label="' + esc(ps.name) + ' 스티커 고르기' + (nw ? ', 아직 없는 스티커' : '') + '">' +
+        '<span class="stk" style="--c:var(' + ps.c + ')" aria-hidden="true">' + stickerPic(ps) + '</span>' +
+        (nw ? '<span class="pk-new" aria-hidden="true">새</span>' : '') + '</button>';
+    });
+    var pw = $('done-pick');
+    pw.setAttribute('data-kid', kid.id);
+    pw.setAttribute('data-date', k);
+    pw.innerHTML = '<span class="pick-h tiny">갖고 싶은 스티커를 골라요</span><span class="pick-row">' + ph + '</span>';
+    $('done-week').innerHTML = doneWeekHTML(S, kid, k);
     // 연속으로 다 챙긴 날이 2일 이상일 때만 보인다 (끊긴 날은 아무 말도 하지 않는다)
     var sk = Logic.streak(S.history, kid.id, k, S.settings.holidays);
     // 약속 상을 정했으면 다 모으기까지 남은 장 수(다 모았으면 상 이름)를 한 줄로
@@ -1017,6 +1037,69 @@ var UI = (function () {
     var nk = nextKidBag(S, kid);
     $('done-next-slot').innerHTML = nk ?
       '<button class="btn main wide" type="button" data-act="next-kid-bag" data-id="' + esc(nk.id) + '" aria-label="' + esc(nk.name) + ' 가방도 챙기기">' + esc(nk.name) + ' 가방도 챙기기</button>' : '';
+  }
+  // R-85 이번 주 학교 가는 날(월~금) 5칸 미니 달력. 이미 다 챙긴 날은 스티커, 오늘(k) 칸은 붙일 자리(.today)로 비워 둔다
+  function doneWeekHTML(S, kid, k) {
+    var mon = Logic.addDays(k, -((Logic.dow(k) + 6) % 7));
+    var got = {};
+    (S.history || []).forEach(function (h) {
+      if (h.kid === kid.id && h.total > 0 && h.done === h.total) got[h.date] = true;
+    });
+    var h = '';
+    for (var i = 0; i < 5; i++) {
+      var d = Logic.addDays(mon, i), dw = DATA.DOW[Logic.dow(d)];
+      var off = !Logic.isSchoolDay(d, S.settings.holidays);
+      var cls = 'dw-cell' + (d === k ? ' today' : '') + (off ? ' off' : '') + (d !== k && got[d] ? ' got' : '');
+      var inner = d === k ? '<span class="dw-slot" aria-hidden="true"></span>' :
+        got[d] ? stickerHTML(d, false, Logic.stickerOf(S.history, kid.id, d)) : off ? '<span class="dw-off">쉼</span>' : '<span class="dw-slot" aria-hidden="true"></span>';
+      h += '<div class="' + cls + '" data-date="' + d + '" aria-label="' + dw + '요일' + (d === k ? ' 오늘 붙일 자리' : got[d] ? ' 다 챙김' : off ? ' 쉬는 날' : '') + '">' +
+        '<span class="dw-d">' + dw + '</span>' + inner + '</div>';
+    }
+    return h;
+  }
+  // R-85 스티커 붙이기: 큰 스티커를 그날 .dw-cell 위치로 날려(Element.animate) 그 칸에 .stk 를 넣고 'stuck'(살짝 눌림)을 붙인다.
+  // 버튼은 한 번만 눌린다. 움직임 줄이기(body.reduce)거나 animate 가 없으면 날리지 않고 칸에만 넣는다
+  function stickSticker() {
+    var btn = document.querySelector('#done-sticker [data-act="sticker-stick"]');
+    if (!btn || btn.disabled) return false;
+    btn.disabled = true;
+    btn.classList.add('used');
+    // R-86 붙였으면 고르기는 끝: 고르기 버튼을 잠근다
+    Array.prototype.forEach.call(document.querySelectorAll('#done-pick [data-act="sticker-pick"]'), function (p) { p.disabled = true; });
+    var cell = document.querySelector('#done-week .dw-cell.today');
+    if (!cell) return false;
+    var k = cell.getAttribute('data-date');
+    var si = +btn.getAttribute('data-stk');
+    var placed = false, anim = null;
+    var put = function () {
+      if (placed) return;
+      placed = true;
+      if (anim) { try { anim.cancel(); } catch (e) { /* 이미 끝났으면 그대로 */ } }
+      var slot = cell.querySelector('.dw-slot');
+      if (slot) slot.parentNode.removeChild(slot);
+      if (!cell.querySelector('.stk')) cell.insertAdjacentHTML('beforeend', stickerHTML(k, false, si));
+      cell.classList.add('got');
+      cell.classList.remove('stuck');
+      void cell.offsetWidth;
+      cell.classList.add('stuck');
+      btn.classList.add('flown');
+    };
+    var src = btn.querySelector('.stk');
+    if (document.body.classList.contains('reduce') || !src || typeof src.animate !== 'function') { put(); return true; }
+    var a = src.getBoundingClientRect(), b = cell.getBoundingClientRect();
+    var dx = Math.round((b.left + b.width / 2) - (a.left + a.width / 2));
+    var dy = Math.round((b.top + b.height / 2) - (a.top + a.height / 2));
+    var sc = Math.max(0.2, Math.min(1, (b.width * 0.7) / (a.width || 1)));
+    try {
+      anim = src.animate([
+        { transform: 'translate(0px, 0px) scale(1) rotate(-8deg)' },
+        { transform: 'translate(' + Math.round(dx * 0.4) + 'px, ' + Math.round(dy * 0.4 - 30) + 'px) scale(' + ((1 + sc) / 2 + 0.1).toFixed(2) + ') rotate(120deg)', offset: 0.45 },
+        { transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(' + sc.toFixed(2) + ') rotate(352deg)' }
+      ], { duration: 460, easing: 'cubic-bezier(.45, 0, .55, 1)', fill: 'forwards' });
+      anim.onfinish = put;
+    } catch (e) { put(); return true; }
+    setTimeout(put, 700);   // 탭이 숨겨져 onfinish 가 늦어도 칸에는 붙는다
+    return true;
   }
   function nextKidBag(S, kid) {
     var bk = Logic.bagDate(new Date(), S.settings);
@@ -1080,7 +1163,7 @@ var UI = (function () {
     for (var i = 0; i < first; i++) h += '<span class="cal-d empty"></span>';
     for (var d = 1; d <= days; d++) {
       var k = ym + '-' + (d < 10 ? '0' : '') + d;
-      h += '<span class="cal-d' + (full[k] ? ' got' : '') + (k === today ? ' today' : '') + '"' + (k === today ? ' aria-current="date"' : '') + '><span class="cn">' + d + '</span>' + (full[k] ? stickerHTML(k) : '') + '</span>';
+      h += '<span class="cal-d' + (full[k] ? ' got' : '') + (k === today ? ' today' : '') + '"' + (k === today ? ' aria-current="date"' : '') + '><span class="cn">' + d + '</span>' + (full[k] ? stickerHTML(k, false, Logic.stickerOf(S.history, kid.id, k)) : '') + '</span>';
     }
     $('cal-grid').innerHTML = h;
     var n = Logic.monthStickers(S.history, kid.id, ym);
@@ -1812,30 +1895,74 @@ var UI = (function () {
     return f;
   }
 
-  // 처음 안내의 실제 화면 미리보기: 찍어 둔 가방·가방 시트·시간표 3장을 휴대폰 틀(줄여서, 누를 수 없음)에 넣어 옆으로 넘긴다
-  var WELCOME_S = 0.44, WELCOME_MIN_S = 0.2;
-  function renderWelcomeShots(shots) {
+  // 처음 안내의 실제 화면 미리보기: 찍어 둔 가방·가방 시트·시간표 3장을 크게 키워, 쪽마다 볼 곳(focus)만 잘린 창에 보여 옆으로 넘긴다
+  // 화면 전체를 줄이면 글자가 6~7px 로 뭉개져서, 0.72 배로 키우고 높이 220px 창 가운데에 그 부분을 둔다
+  var WELCOME_S = 0.72, WELCOME_H = 220, WELCOME_MIN_H = 110;
+  // 쪽마다 볼 곳: 가방 그림 · 가방 시트 칸(찍은 그림에는 id 가 없어 .grid 로 찾는다) · 시간표
+  var WELCOME_FOCUS = ['.bag-stage', '#bs-pages, .grid', '.week'];
+  function renderWelcomeShots(shots, focus) {
     var root = $('welcome-shots');
     if (!root) return 0;
-    shots = (shots || []).filter(Boolean).slice(0, 3);
-    if (!shots.length) { root.innerHTML = ''; root.hidden = true; return 0; }
+    focus = focus || WELCOME_FOCUS;
+    shots = (shots || []).slice(0, 3);
+    var list = [];
+    shots.forEach(function (s, i) { if (s) list.push({ el: s, focus: focus[i] || '' }); });
+    if (!list.length) { root.innerHTML = ''; root.hidden = true; return 0; }
     root.hidden = false;
-    var pages = shots.map(function () { return { html: '<div class="shot-box" aria-hidden="true"><div class="shot"></div></div>' }; });
+    var pages = list.map(function () { return { html: '<div class="shot-box" aria-hidden="true"><div class="shot"></div></div>' }; });
     root.innerHTML = pagerHTML('welcome', pages, 0);
-    var boxes = root.querySelectorAll('.shot');
-    for (var i = 0; i < boxes.length; i++) boxes[i].appendChild(shots[i]);
+    var pgs = root.querySelectorAll('.pg'), boxes = root.querySelectorAll('.shot');
+    for (var i = 0; i < boxes.length; i++) {
+      boxes[i].appendChild(list[i].el);
+      pgs[i].setAttribute('data-focus', list[i].focus);
+    }
     fitWelcomeShots();
-    return shots.length;
+    return list.length;
   }
-  // 390×844 같은 화면에서 처음 안내가 스크롤 없이 들어가게, 넘치는 만큼 미리보기를 줄인다
+  // 찍은 화면(390×844, 줄이기 전) 안에서 요소의 왼쪽 위 자리: offsetTop/offsetLeft 를 .shot 까지 더한다
+  function shotOffset(el, shot) {
+    var x = 0, y = 0;
+    while (el && el !== shot && shot.contains(el)) {
+      x += el.offsetLeft; y += el.offsetTop;
+      el = el.offsetParent;
+    }
+    return { x: x, y: y };
+  }
+  // 쪽마다 focus 요소의 가운데가 창 가운데 오게 .shot 을 옮긴다 (창 밖 빈 곳이 보이지 않게 끝에서는 멈춘다)
+  function aimWelcomeShots(root, s) {
+    var pgs = root.querySelectorAll('.pg');
+    for (var i = 0; i < pgs.length; i++) {
+      var box = pgs[i].querySelector('.shot-box'), shot = box && box.querySelector('.shot');
+      if (!shot) continue;
+      var sel = pgs[i].getAttribute('data-focus'), f = null;
+      try { f = sel ? shot.querySelector(sel) : null; } catch (e) { f = null; }
+      var bw = box.clientWidth, bh = box.clientHeight, tx = 0, ty = 0;
+      if (f && f.offsetWidth > 0) {
+        var o = shotOffset(f, shot);
+        tx = bw / 2 - (o.x + f.offsetWidth / 2) * s;
+        ty = bh / 2 - (o.y + f.offsetHeight / 2) * s;
+        tx = Math.min(0, Math.max(bw - 390 * s, tx));
+        ty = Math.min(0, Math.max(bh - 844 * s, ty));
+      }
+      shot.style.transform = 'translate(' + tx.toFixed(1) + 'px, ' + ty.toFixed(1) + 'px) scale(' + s + ')';
+    }
+  }
+  // 390×844 같은 화면에서 처음 안내가 스크롤 없이 들어가게, 넘치면 창 높이만 줄인다 (--shot-s 는 0.7 아래로 줄이지 않는다)
   function fitWelcomeShots() {
     var root = $('welcome-shots');
     if (!root || root.hidden) return;
     var sheet = root.closest('.sheet');
-    root.style.setProperty('--shot-s', WELCOME_S);
-    if (!sheet) return;
-    var over = sheet.scrollHeight - sheet.clientHeight;
-    if (over > 0) root.style.setProperty('--shot-s', Math.max(WELCOME_MIN_S, (844 * WELCOME_S - over - 2) / 844).toFixed(3));
+    var s = Math.max(0.7, WELCOME_S), h = WELCOME_H;
+    root.style.setProperty('--shot-s', s);
+    root.style.setProperty('--shot-h', h + 'px');
+    if (sheet) {
+      var over = sheet.scrollHeight - sheet.clientHeight;
+      if (over > 0) {
+        h = Math.max(WELCOME_MIN_H, Math.floor(WELCOME_H - over - 2));
+        root.style.setProperty('--shot-h', h + 'px');
+      }
+    }
+    aimWelcomeShots(root, s);
   }
 
   // 그림 안에 보이는 첫 요소 (크기가 0 이거나 옆 쪽에 숨은 것은 건너뛴다)
@@ -2001,7 +2128,7 @@ var UI = (function () {
     $: $, esc: esc, setTabBadge: setTabBadge, packPic: packPic, packPicId: packPicId, renderPackPics: renderPackPics, MINI_PICS: MINI_PICS,transit: transit, show: show, openSheet: openSheet, closeSheet: closeSheet, openSheets: openSheets, isOpen: isOpen,
     toast: toast, hideToast: hideToast, fieldErr: fieldErr, clearErr: clearErr, flash: flash,
     setPage: setPage, welcomeDemo: welcomeDemo, renderKids: renderKids, renderKidAvatars: renderKidAvatars, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, showBagAdd: showBagAdd, pageOfCell: pageOfCell, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
-    fly: fly, stamp: stamp, showBubble: showBubble, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
+    fly: fly, stamp: stamp, showBubble: showBubble, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, stickSticker: stickSticker, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
     renderWeek: renderWeek, renderDay: renderDay, renderEdit: renderEdit, setEditOff: setEditOff, renderCellSheet: renderCellSheet, renderCopyRow: renderCopyRow, renderKidAfter: renderKidAfter, renderKidNote: renderKidNote, renderTplPreview: renderTplPreview, renderTplPick: renderTplPick, tplPreviewWeek: tplPreviewWeek, shortName: shortName,
     renderPacks: renderPacks, renderPackItems: renderPackItems, renderDaily: renderDaily, renderNoteItems: renderNoteItems, renderSupplies: renderSupplies,
     renderEvents: renderEvents, renderMore: renderMore, renderLook: renderLook, renderTimes: renderTimes, renderKidsSheet: renderKidsSheet, renderGuards: renderGuards, renderDays: renderDays,

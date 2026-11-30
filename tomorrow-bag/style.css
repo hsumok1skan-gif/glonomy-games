@@ -410,6 +410,41 @@ body.reduce .mouth, body.reduce .bag-lid { animation: none !important; }
 .stk.big .stk-pic { width: 58px; height: 58px; }
 @keyframes pop { 0% { transform: scale(0.3) rotate(-30deg); } 100% { transform: scale(1) rotate(-8deg); } }
 body.reduce .stk.big { animation: none; }
+/* R-85 큰 스티커 버튼: 눌러서 이번 주 달력(#done-week) 그날 칸에 붙인다. 색은 :root 변수만 */
+.stk-btn { position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; touch-action: manipulation; }
+.stk-btn .stk.big { position: relative; z-index: 2; }
+.stk-btn .stk-hint { font-size: var(--t-1); font-weight: 800; color: var(--accent); }
+.stk-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 12px; }
+.stk-btn:disabled { cursor: default; }
+.stk-btn:disabled .stk-hint { visibility: hidden; }
+.stk-btn.flown .stk.big { opacity: 0.25; animation: none; }
+/* R-86 스티커 셋 중 고르기: 고른 것은 var(--accent) 테두리, 아직 없는 것은 '새' 표. 색은 :root 변수만 */
+.done-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 0 6px; }
+.done-pick:empty { display: none; }
+.done-pick .pick-h { color: var(--muted); font-weight: 800; }
+.done-pick .pick-row { display: flex; justify-content: center; gap: 10px; }
+.pick-stk { position: relative; display: grid; place-items: center; min-width: 52px; min-height: 52px; padding: 4px; border-radius: 50%; border: 3px solid transparent; background: none; cursor: pointer; touch-action: manipulation; transition: transform .15s; }
+.pick-stk .stk { width: 38px; height: 38px; }
+.pick-stk.on { border-color: var(--accent); transform: scale(1.08); }
+.pick-stk:active { transform: scale(0.92); }
+.pick-stk:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pick-stk:disabled { cursor: default; opacity: 0.5; }
+.pick-stk:disabled.on { opacity: 1; }
+.pick-stk .pk-new { position: absolute; top: -4px; right: -6px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: var(--t-1); font-weight: 900; line-height: 1.5; }
+body.reduce .pick-stk { transition: none; }
+.done-week { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 280px; margin: 2px auto 8px; }
+.dw-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 0 7px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.dw-cell .dw-d { font-size: var(--t-1); font-weight: 800; color: var(--muted); }
+.dw-cell .stk, .dw-cell .dw-slot, .dw-cell .dw-off { width: 30px; height: 30px; }
+.dw-cell .dw-slot { display: block; border-radius: 50%; border: 2px dashed var(--line); box-sizing: border-box; }
+.dw-cell .dw-off { display: grid; place-items: center; font-size: var(--t-1); color: var(--muted); }
+.dw-cell.off { opacity: 0.6; }
+.dw-cell.today { border: 2px solid var(--accent); }
+.dw-cell.today .dw-d { color: var(--accent); }
+.dw-cell.today .dw-slot { border-color: var(--accent); }
+.dw-cell.stuck .stk { animation: stkStuck 0.32s ease-out; }
+@keyframes stkStuck { 0% { transform: scale(1.25); } 55% { transform: scale(0.86); } 100% { transform: scale(1); } }
+body.reduce .dw-cell.stuck .stk { animation: none; }
 /* 아이 얼굴 (kid.avatar → STICKERS 그림): 아이 칩·가방 시트 제목·다 챙겼어요 창. 색은 :root 변수만 */
 .kid-ava { --c: var(--gold); flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--c); border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .kid-ava .stk-pic { width: 16px; height: 16px; }
@@ -933,12 +968,12 @@ body.reduce .bad { animation: none; }
 /* 처음 안내 뒤 바탕: 빈 회색 카드가 비치지 않게 바탕색으로 덮는다 */
 #ov-welcome { background: var(--bg); }
 #ov-welcome .sheet { box-shadow: 0 10px 40px var(--shadow-lift); overflow-y: auto; }   /* 버튼 3개: 아주 낮은 화면에서도 마지막 버튼까지 닿게 (미리보기는 fitWelcomeShots 가 먼저 줄인다) */
-/* 처음 안내의 실제 화면 미리보기 (휴대폰 틀 3장, --shot-s 는 UI.fitWelcomeShots 가 화면에 맞게 줄인다) */
-.welcome-shots { --shot-s: 0.44; flex: none; display: flex; flex-direction: column; margin-top: 8px; }
+/* 처음 안내의 실제 화면 미리보기 (크게 키운 화면 3장을 높이 220px 이하 창으로 잘라 볼 곳만, 창 높이는 UI.fitWelcomeShots 가 화면에 맞게 줄인다) */
+.welcome-shots { --shot-s: 0.72; --shot-h: 220px; flex: none; display: flex; flex-direction: column; margin-top: 8px; }
 .welcome-shots[hidden] { display: none; }
-.welcome-shots .pager { flex: none; height: calc(844px * var(--shot-s) + 8px); }
+.welcome-shots .pager { flex: none; height: calc(var(--shot-h) + 8px); }
 .welcome-shots .pg { display: flex; justify-content: center; align-items: flex-start; }
-.welcome-shots .shot-box { pointer-events: none; box-shadow: 0 4px 14px var(--shadow-lift); }
+.welcome-shots .shot-box { pointer-events: none; box-shadow: 0 4px 14px var(--shadow-lift); width: min(calc(390px * var(--shot-s)), 100%); height: var(--shot-h); max-height: 220px; }
 /* 미리보기가 있으면 위 가방 그림은 줄여 미리보기 자리를 넓힌다 */
 #ov-welcome .sheet:has(.welcome-shots:not([hidden])) #welcome-demo { width: 96px; height: 96px; }
 .done-burst { animation: burst 0.5s ease-out; }

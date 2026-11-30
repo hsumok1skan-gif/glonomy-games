@@ -181,7 +181,8 @@
     inKid: function () { tone(600, 1300, 0, 0.09, 'sine', 0.22); tone(900, 1800, 0.08, 0.1, 'triangle', 0.14); tone(1800, 2400, 0.17, 0.07, 'sine', 0.08); },
     out: function () { tone(700, 380, 0, 0.1, 'sine', 0.12); },
     page: function () { tone(300, 420, 0, 0.05, 'sine', 0.05); },
-    done: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, f * 1.01, i * 0.11, 0.24, 'triangle', 0.16); }); }
+    done: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, f * 1.01, i * 0.11, 0.24, 'triangle', 0.16); }); },
+    stick: function () { tone(900, 300, 0, 0.12, 'sine', 0.18); tone(220, 160, 0.42, 0.08, 'triangle', 0.22); }   // 휙 날아가 탁 붙는 소리
   };
 
   // ---- 읽어 주기: 아이가 챙겨요에서 넣은 물건 이름을 기기 음성으로 (설정 → 화면 색 → 읽어 주기) ----
@@ -592,6 +593,7 @@
         var s = Logic.snapshot(S, kid, k);
         if (h.auto) s.auto = true;
         if (h.sample) s.sample = true;
+        if (Logic.validStk(h.stk)) s.stk = h.stk;   // R-86 아이가 고른 스티커는 남긴다
         S.history[j] = s;
         return;
       }
@@ -685,13 +687,44 @@
     UI.updateOut(btn, i < 0);
     if (i < 0) { UI.stamp(btn); SFX.out(); } else SFX.page();
   }
+  // R-86 그날 기록에 고른 스티커가 있으면 새로 만든 기록 줄(snap)로 옮긴다
+  function keepStk(snap, kid, k) {
+    for (var j = 0; j < S.history.length; j++) {
+      var h = S.history[j];
+      if (h.kid === kid.id && h.date === k && Logic.validStk(h.stk)) { snap.stk = h.stk; return; }
+    }
+  }
+  // R-86 다 챙겼어요 창에서 스티커 셋 중 하나를 고르면 그날 기록에 stk 로 저장한다 (붙이기 전까지 바꿀 수 있다)
+  function pickSticker(b) {
+    var wrap = $('done-pick');
+    var kidId = wrap && wrap.getAttribute('data-kid'), k = wrap && wrap.getAttribute('data-date');
+    var n = +b.getAttribute('data-i');
+    var kid = null;
+    S.kids.forEach(function (x) { if (x.id === kidId) kid = x; });
+    if (!kid || !k || !Logic.validStk(n) || b.disabled) return;
+    if (Logic.stickerChoices(S.history, kid.id, k).indexOf(n) < 0) return;
+    var h = null;
+    S.history.forEach(function (x) { if (x.kid === kid.id && x.date === k && x.total > 0 && x.done === x.total) h = x; });
+    if (!h) return;
+    if (h.stk === n) return;
+    h.stk = n;
+    save();
+    UI.renderDone(S, kid, k, V.kidMode);
+    var on = document.querySelector('#done-pick [data-i="' + n + '"]');
+    if (on) on.focus();
+    SFX.page();
+    haptic(10);
+    if (V.kidMode) speak(DATA.STICKERS[n].name + ' 스티커');
+    renderAll();
+  }
   function completeBag(kid, k) {
     var snap = Logic.snapshot(S, kid, k);
     if (!snap.total || snap.done !== snap.total) return;
+    keepStk(snap, kid, k);   // R-86 그날 이미 고른 스티커(stk 0~11)가 있으면 새 기록에도 담는다
     S.history = S.history.filter(function (h) { return !(h.kid === kid.id && h.date === k); });
     S.history.push(snap);
     save();
-    var sh = document.querySelector('#sheet-bag .bag-sheet');
+    var sh =document.querySelector('#sheet-bag .bag-sheet');
     if (sh) sh.classList.add('closed');
     SFX.done();
     var wait =document.body.classList.contains('reduce') ? 0 : 650;
@@ -756,6 +789,7 @@
     if (!snap.total) return UI.toast('이날 챙길 물건이 아직 없어요');
     if (snap.done === snap.total) return completeBag(kid, k);
     rememberUndo();
+    keepStk(snap, kid, k);
     S.history = S.history.filter(function (h) { return !(h.kid === kid.id && h.date === k); });
     S.history.push(snap);
     save();
@@ -1386,7 +1420,8 @@
   function openWelcome() {
     var shots = captureShots();
     // captureShots 차례: 가방 · 가방 시트 · 시간표 · 꾸러미 ·더보기 → 앞 3장
-    var n = UI.renderWelcomeShots(shots.slice(0, 3));
+    // 쪽마다 볼 곳: 가방 그림 · 가방 시트 칸 · 시간표 (UI.renderWelcomeShots 가 그 부분을 창 가운데 둔다)
+    var n = UI.renderWelcomeShots(shots.slice(0, 3), ['.bag-stage', '#bs-pages, .grid', '.week']);
     V.pg.welcome = 0;
     UI.openSheet('ov-welcome'); UI.welcomeDemo(true);
     clearTimeout(welcomeTimer);
@@ -2093,6 +2128,14 @@
       if (!kid) return;
       if (kid.week[d].after.length) openDay(d); else openAfter(d, null);
     },
+    // R-85 다 챙겼어요 창의 큰 스티커를 눌러 이번 주 달력 그날 칸에 직접 붙인다 (한 번만)
+    'sticker-stick': function () {
+      if (!UI.stickSticker()) return;
+      SFX.stick();
+      haptic([15, 420, 35]);
+    },
+    // R-86 다 챙겼어요 창: 스티커 셋 중 하나 고르기
+    'sticker-pick': function (b) { pickSticker(b); },
     'kid-pick': function (b) { S.cur = b.getAttribute('data-id'); V.offset = 0; save(); renderAll(); },
     // 다 챙겼어요 창에서 동생(형) 가방으로 바로: 창을 닫고 그 아이로 바꿔 챙길 날 가방을 연다
     'next-kid-bag': function (b) {

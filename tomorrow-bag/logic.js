@@ -146,14 +146,45 @@ var Logic = (function () {
     });
     return Object.keys(seen).length;
   }
-  // 스티커 모음판: 그 아이가 다 챙긴 날(같은 날은 한 번)을 스티커 12가지별로 센다 → 길이 12 배열
+  // 기록 한 줄의 고른 스티커 번호(h.stk)가 쓸 수 있는 값인지: 0~11 정수
+  function validStk(v) {
+    return typeof v === 'number' && v % 1 === 0 && v >= 0 && v <= 11;
+  }
+  // R-86 그날 붙는 스티커: 아이가 고른 것(h.stk)이 있으면 그것, 없으면 날짜로 정해진 것(stickerFor)
+  function stickerOf(history, kidId, k) {
+    var hs = history || [];
+    for (var i = 0; i < hs.length; i++) {
+      var h = hs[i];
+      if (h && h.kid === kidId && h.date === k && validStk(h.stk)) return h.stk;
+    }
+    return stickerFor(k);
+  }
+  // 스티커 모음판: 그 아이가 다 챙긴 날(같은 날은 한 번)을 스티커 12가지별로 센다 → 길이 12 배열 (고른 스티커가 있으면 그 번호로)
   function stickerBook(history, kidId) {
     var out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], seen = {};
     (history || []).forEach(function (h) {
       if (h.kid !== kidId || !(h.total > 0 && h.done === h.total) || seen[h.date]) return;
       seen[h.date] = true;
-      out[stickerFor(h.date)]++;
+      out[validStk(h.stk) ? h.stk : stickerFor(h.date)]++;
     });
+    return out;
+  }
+  // R-86 다 챙기면 고를 스티커 셋: 날짜로 정한 서로 다른 번호 3개(같은 날은 같은 결과).
+  // 첫째는 늘 그날 정해진 스티커(stickerFor). 그날 기록은 빼고 센 모음판에서 그 아이가 아직 0장인 번호가 셋 안에 없으면
+  // 셋째를 날짜 차례에서 가장 먼저 오는 0장 번호로 바꾼다(다 모았으면 그대로)
+  function stickerChoices(history, kidId, k) {
+    var p = String(k).split('-');
+    var seed = (+p[0]) * 13 + (+p[1]) * 37 + (+p[2]) * 11;
+    if (!isFinite(seed)) seed = 0;
+    var start = stickerFor(k), steps = [1, 5, 7, 11], step = steps[Math.abs(seed) % 4];   // 12 와 서로소라 12칸을 한 번씩 돈다
+    var order = [];
+    for (var i = 0; i < 12; i++) order.push(((start + i * step) % 12 + 12) % 12);
+    var out = order.slice(0, 3);
+    var book = stickerBook((history || []).filter(function (h) { return h && h.date !== k; }), kidId);
+    var hasNew = out.some(function (n) { return !book[n]; });
+    if (!hasNew) {
+      for (var j = 3; j < 12; j++) if (!book[order[j]]) { out[2] = order[j]; break; }
+    }
     return out;
   }
   // 스티커 모아 받는 약속 상: goal = { n: 약속 수(0이면 약속 없음), prize: 상 이름, since: 약속을 정한 날 YYYY-MM-DD(없으면 처음부터) }
@@ -1179,6 +1210,20 @@ var Logic = (function () {
     // 5-0) 스티커 모음판: 다 챙긴 3일(10/21 5번·10/23 3번·11/2 1번)만, 다른 아이·같은 날 두 줄은 빼고 → 칸 12개 합 3
     var sb0 = stickerBook(hs.concat([{ kid: 'x', date: '2026-10-24', total: 3, done: 3 }, { kid: 'k', date: '2026-10-21', total: 2, done: 2 }]), 'k');
     eq('스티커 모음판', sb0.length + '|' + sb0.reduce(function (a, b) { return a + b; }, 0) + '|' + sb0[5] + sb0[3] + sb0[1], '12|3|111');
+    // 5-0a) R-86 스티커 셋 중 고르기: 서로 다른 3개, 같은 날 같은 결과, 첫째는 그날 정해진 스티커
+    var sc0 = stickerChoices(hs, 'k', '2026-11-03');
+    eq('고를 스티커 3개·중복 없음', sc0.length + '|' + sc0.filter(function (n, i) { return sc0.indexOf(n) === i && validStk(n); }).length + '|' + (sc0[0] === stickerFor('2026-11-03')), '3|3|true');
+    eq('고를 스티커 같은 날 같은 결과', stickerChoices(hs, 'k', '2026-11-03').join(','), sc0.join(','));
+    // 0장인 번호를 꼭 넣는다: 9번만 못 모은 아이 → 셋 안에 9. 다 모은 아이도 3개
+    var hm = [];
+    for (var si0 = 0; si0 < 12; si0++) if (si0 !== 9) hm.push({ kid: 'm', date: '2026-09-' + (si0 < 9 ? '0' : '') + (si0 + 1), total: 1, done: 1, missed: [], stk: si0 });
+    eq('못 모은 번호를 넣음', stickerChoices(hm, 'm', '2026-11-03').indexOf(9) >= 0, true);
+    var hAll = hm.concat([{ kid: 'm', date: '2026-09-20', total: 1, done: 1, missed: [], stk: 9 }]);
+    eq('다 모았으면 아무거나 3개', stickerChoices(hAll, 'm', '2026-11-03').length, 3);
+    // 고른 스티커(stk)가 있으면 모음판·그날 스티커가 그 번호로: 10/21(정해진 5번)에 7번을 고름
+    var hs7 = [{ kid: 'k', date: '2026-10-21', total: 2, done: 2, missed: [], stk: 7 }];
+    eq('고른 스티커로 모음판', stickerBook(hs7, 'k')[7] + '|' + stickerBook(hs7, 'k')[5] + '|' + stickerOf(hs7, 'k', '2026-10-21'), '1|0|7');
+    eq('틀린 stk 는 정해진 스티커로', stickerOf([{ kid: 'k', date: '2026-10-21', total: 2, done: 2, missed: [], stk: 12 }], 'k', '2026-10-21'), stickerFor('2026-10-21'));
     // 5-0b) 약속 상: 5장 약속, 10/22 부터 → 10/23·11/2 두 장(다른 아이·덜 챙긴 날 뺌), 3장 남음, 40%
     var gp0 = goalProgress(hs.concat([{ kid: 'x', date: '2026-10-24', total: 3, done: 3 }]), 'k', { n: 5, prize: '공원', since: '2026-10-22' });
     eq('약속 상 진행', gp0.got + '|' + gp0.left + '|' + gp0.pct + '|' + gp0.done, '2|3|40|false');
@@ -1524,7 +1569,7 @@ var Logic = (function () {
     isSchoolDay: isSchoolDay, nextSchoolDay: nextSchoolDay, prevSchoolDay: prevSchoolDay, bagDate: bagDate,
     label: label, shortLabel: shortLabel, relLabel: relLabel, dayLabel: dayLabel, shortDay: shortDay, nameI: nameI,
     buildBag: buildBag, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
-    iconFor: iconFor, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,
+    iconFor: iconFor, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,
     missCounts: missCounts, upcoming: upcoming, buyText: buyText,setupSteps: setupSteps, gradeWeek: gradeWeek, parseWeekText: parseWeekText, defaultTimes: defaultTimes, periodTimes: periodTimes, checkTimes: checkTimes, lunchAfter: lunchAfter, MAX_P: MAX_P, shareText: shareText, doneText: doneText, teacherPack: teacherPack, teacherUnpack: teacherUnpack, mergeTeacher: mergeTeacher, familyPack: familyPack, familyUnpack: familyUnpack, mergeFamily: mergeFamily, remindIcs: remindIcs, selfTest: selfTest, findPack: findPack, norm: norm, splitQty: splitQty,
     GROUPS: GROUPS, GROUP_NAME: GROUP_NAME
   };
