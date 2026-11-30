@@ -716,16 +716,17 @@
   }
 
   // ---------- 밤하늘 지도 ----------
-  // 레벨 하나가 별 하나다. 앞에서부터 별자리의 별(sky.js cons 차례), 그다음 성단·성운·은하(dso), 남는 판은 자리 미정.
+  // 레벨 하나가 별 하나다. 앞에서부터 별자리의 별(sky.js cons 차례), 그다음 유명한 별(gals) — 별 10개가 은하 하나,
+  // 은하 3개가 은하단, 은하단 3개가 초은하단이 된다. 남는 판은 자리 미정.
   // 별자리의 별을 다 켜면 선이 이어지고, 지도로 돌아왔을 때 별자리 카드(이름·전설)가 뜬다.
 
-  var SKY = window.SKY || { cons: [], dso: [] };
+  var SKY = window.SKY || { cons: [], gals: [], perCluster: 3, perSuper: 3 };
   var mapBuiltFor = '';
   var mapAdvance = 0;        // 방금 깨고 지도로 돌아온 레벨 번호 (다음 별로 빛이 옮겨 가는 연출을 한 번 한다)
   var advanceTimer = 0, cardTimer = 0;
   var skyPartsFor = -1, skyPartList = [];
 
-  // 하늘의 묶음: { kind 'con' 별자리 | 'dso' 성단·성운·은하 | 'rest' 자리 미정, from 첫 레벨 번호, count 판 수, data }
+  // 하늘의 묶음: { kind 'con' 별자리 | 'gal' 은하 | 'rest' 자리 미정, from 첫 레벨 번호, count 판 수, data }
   function skyParts() {
     if (skyPartsFor === LEVELS.length) return skyPartList;
     skyPartsFor = LEVELS.length;
@@ -734,11 +735,11 @@
     var add = function (kind, count, data) {
       count = Math.min(count, total - no + 1);
       if (count <= 0) return;
-      skyPartList.push({ kind: kind, from: no, count: count, data: data, full: count === (data.stars || data.items || []).length });
+      skyPartList.push({ kind: kind, from: no, count: count, data: data, full: count === data.stars.length });
       no += count;
     };
     SKY.cons.forEach(function (c) { add('con', c.stars.length, c); });
-    SKY.dso.forEach(function (g) { add('dso', g.items.length, g); });
+    SKY.gals.forEach(function (g, gi) { add('gal', g.stars.length, g); var last = skyPartList[skyPartList.length - 1]; if (last && last.data === g) last.gi = gi; });
     if (no <= total) skyPartList.push({ kind: 'rest', from: no, count: total - no + 1, data: { name: '남은 판 (자리 미정)' }, full: true });
     return skyPartList;
   }
@@ -798,6 +799,22 @@
     im.src = './img/con_' + c.id + '.webp';
   }
 
+  // 은하 gi0 부터 n 개 가운데 다 만든 은하 수
+  function groupDone(ps, gi0, n) {
+    var d = 0;
+    ps.forEach(function (q) { if (q.kind === 'gal' && q.full && q.gi >= gi0 && q.gi < gi0 + n && partCleared(q) === q.count) d++; });
+    return d;
+  }
+
+  // 은하단·초은하단 띠: 아래 묶음을 다 만들면 밝아진다
+  function groupBand(name, unit, got, need) {
+    var el = document.createElement('div');
+    got = Math.floor(got);
+    el.className = 'sky-band' + (got >= need ? ' done' : '');
+    el.innerHTML = '<b>' + name + '</b> <span>' + unit + ' ' + got + '/' + need + '</span>';
+    return el;
+  }
+
   function renderMap() {
     var list = $('mapList');
     var next = nextLevelNo();
@@ -820,16 +837,24 @@
         var p = ps[pi], got = partCleared(p), done = got === p.count;
         var part = document.createElement('div');
         part.className = 'sky-part k-' + p.kind + (done ? ' done' : '') + (p.from > next ? ' far' : '');
-        if (p.kind === 'con') {
+        // 은하단·초은하단 띠: 묶음의 마지막 은하 위에 놓인다 (지도는 아래에서 위로 올라간다)
+        if (p.kind === 'gal' && p.full) {
+          var per = SKY.perCluster, perS = SKY.perSuper, ci = Math.floor(p.gi / per);
+          if (p.gi % per === per - 1) {
+            if (ci % perS === perS - 1) frag.appendChild(groupBand('초은하단 ' + (Math.floor(ci / perS) + 1), '은하단', groupDone(ps, (ci - perS + 1) * per, perS * per) / per, perS));
+            frag.appendChild(groupBand('은하단 ' + (ci + 1), '은하', groupDone(ps, ci * per, per), per));
+          }
+        }
+        if (p.kind === 'con' || p.kind === 'gal') {
           var c = p.data;
           var box = document.createElement('div');
           box.className = 'sky-box';
           box.style.maxWidth = c.w + 'px';
           box.style.aspectRatio = c.w + ' / ' + c.h;
-          box.innerHTML = '<div class="sky-art"></div>' + conSvg(c, p.from, 'sky-lines');
-          if (done && p.full) conArt(box.firstChild, c);
+          box.innerHTML = p.kind === 'con' ? '<div class="sky-art"></div>' + conSvg(c, p.from, 'sky-lines') : '<div class="gal-glow"></div>';
+          if (p.kind === 'con' && done && p.full) conArt(box.firstChild, c);
           for (var k = 0; k < p.count; k++) {
-            var n = starNode(p.from + k, next, '');
+            var n = starNode(p.from + k, next, p.kind === 'gal' ? c.labels[k] : '');
             n.style.left = (c.stars[k][0] / c.w * 100).toFixed(2) + '%';
             n.style.top = (c.stars[k][1] / c.h * 100).toFixed(2) + '%';
             box.appendChild(n);
@@ -838,7 +863,7 @@
         } else {
           var grid = document.createElement('div');
           grid.className = 'sky-grid';
-          for (var g = 0; g < p.count; g++) grid.appendChild(starNode(p.from + g, next, p.kind === 'dso' ? p.data.items[g][0] : ''));
+          for (var g = 0; g < p.count; g++) grid.appendChild(starNode(p.from + g, next, ''));
           part.appendChild(grid);
         }
         // 이름 띠: 다 모은 별자리는 눌러서 카드를 다시 본다

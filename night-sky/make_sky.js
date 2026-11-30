@@ -1,7 +1,7 @@
 /*
   밤하늘 자료 만들기 — node make_sky.js  →  sky.js 를 만든다. sky.js 는 손으로 고치지 않는다.
 
-  재료(sky-src/): 별자리 선(constellations.lines.json) · 메시에 목록(messier.json)
+  재료(sky-src/): 별자리 선(constellations.lines.json) · 별 이름(starnames.json) · 이름 있는 별의 밝기(starmags.json)
     출처 d3-celestial (Olaf Frohn, BSD 3-Clause) — 맨 위 폴더 THIRD_PARTY_NOTICES.md 참고
   별자리 이름(한국천문연구원 표기)과 전설 글은 아래 INFO 표에서 고친다.
 
@@ -109,13 +109,12 @@ var INFO = {
   Vul: ['작은여우자리', '17세기 헤벨리우스가 만든 별자리다. 거위를 입에 문 여우다.']
 };
 
-// 성단·성운·은하 묶음 (메시에 110개)
-var DSO_GROUPS = [
-  { key: 'cluster', name: '성단', types: ['oc', 'gc', 'pos'] },
-  { key: 'nebula', name: '성운', types: ['snr', 'sfr', 'pn', 'rn'] },
-  { key: 'galaxy', name: '은하', types: ['s', 'e', 'i'] }
-];
-var DSO_KIND = { oc: '산개 성단', gc: '구상 성단', pos: '별 무리', snr: '초신성 잔해', sfr: '별이 태어나는 성운', pn: '행성상 성운', rn: '반사 성운', s: '나선 은하', e: '타원 은하', i: '불규칙 은하' };
+// 별자리 다음: 유명한 별 STARS_PER_GALAXY 개를 켜면 은하 하나, 은하 PER_CLUSTER 개면 은하단, 은하단 PER_SUPER 개면 초은하단
+var STARS_PER_GALAXY = 10, PER_CLUSTER = 3, PER_SUPER = 3, SUPERS = 2;
+var GALAXIES = ['우리은하', '안드로메다은하', '삼각형자리은하', '대마젤란은하', '소마젤란은하', '소용돌이은하', '솜브레로은하', '바람개비은하', '보데은하',
+  '시가은하', '해바라기은하', '검은눈은하', '남쪽바람개비은하', '조각가자리은하', '센타우루스 A', '처녀자리 A', '수레바퀴은하', '올챙이은하'];
+var STARNAMES = JSON.parse(fs.readFileSync(path.join(SRC, 'starnames.json'), 'utf8'));
+var STARMAGS = JSON.parse(fs.readFileSync(path.join(SRC, 'starmags.json'), 'utf8'));
 
 function vec(ra, dec) {
   var a = ra * Math.PI / 180, d = dec * Math.PI / 180;
@@ -193,19 +192,32 @@ var cons = order.map(build);
 // 별이 적은 별자리부터. 같으면 이름순
 cons.sort(function (a, b) { return a.stars.length - b.stars.length || (a.name < b.name ? -1 : 1); });
 
-var dso = DSO_GROUPS.map(function (g) {
-  var items = MESSIER.features.filter(function (f) { return g.types.indexOf(f.properties.type) >= 0; })
-    .sort(function (a, b) { return parseInt(a.id.slice(1), 10) - parseInt(b.id.slice(1), 10); })
-    .map(function (f) { return [f.id, DSO_KIND[f.properties.type]]; });
-  return { key: g.key, name: g.name, items: items };
-});
+// 유명한 별: 이름이 있는 별을 밝은 순서로. 한국어 이름이 있는 것만 쓴다
+var famous = Object.keys(STARMAGS).filter(function (k) { return STARNAMES[k] && STARNAMES[k].ko; })
+  .sort(function (x, y) { return STARMAGS[x] - STARMAGS[y]; })
+  .map(function (k) { return STARNAMES[k].ko; })
+  .filter(function (n, i, arr) { return arr.indexOf(n) === i; });
+// 은하 안의 별 자리: 두 갈래 나선
+var GAL_W = 320, GAL_H = 300;
+var spiral = [];
+for (var k = 0; k < STARS_PER_GALAXY; k++) {
+  var arm = k % 2, t = Math.floor(k / 2), th = t * 0.72 + 0.5 + arm * Math.PI, r = 46 + t * 25;
+  spiral.push([Math.round(GAL_W / 2 + Math.cos(th) * r), Math.round(GAL_H / 2 + Math.sin(th) * r * 0.86)]);
+}
+var galCount = PER_CLUSTER * PER_SUPER * SUPERS;
+if (GALAXIES.length < galCount) throw new Error('은하 이름이 모자람');
+if (famous.length < galCount * STARS_PER_GALAXY) throw new Error('유명한 별이 모자람: ' + famous.length);
+var gals = [];
+for (var g = 0; g < galCount; g++) {
+  gals.push({ name: GALAXIES[g], w: GAL_W, h: GAL_H, stars: spiral, labels: famous.slice(g * STARS_PER_GALAXY, (g + 1) * STARS_PER_GALAXY) });
+}
 
 var starTotal = cons.reduce(function (s, c) { return s + c.stars.length; }, 0);
-var dsoTotal = dso.reduce(function (s, g) { return s + g.items.length; }, 0);
+var dsoTotal = galCount * STARS_PER_GALAXY;
 var out = '// 이 파일은 make_sky.js 가 만든다. 손으로 고치지 않는다.\n' +
   '// 별자리 ' + cons.length + '개 · 별 ' + starTotal + '개 · 성단·성운·은하 ' + dsoTotal + '개\n' +
   '// 별자리 하나: id, name 이름, legend 전설, w·h 그림 크기, stars 별 자리[x, y], lines 잇는 선[별 번호, 별 번호]\n' +
-  'window.SKY = ' + JSON.stringify({ cons: cons, dso: dso }) + ';\n';
+  'window.SKY = ' + JSON.stringify({ cons: cons, gals: gals, perCluster: PER_CLUSTER, perSuper: PER_SUPER }) + ';\n';
 fs.writeFileSync(path.join(__dirname, 'sky.js'), out);
-console.log('별자리', cons.length, '· 별', starTotal, '· 성단·성운·은하', dsoTotal, '· 합계', starTotal + dsoTotal);
+console.log('별자리', cons.length, '· 별', starTotal, '· 은하의 별', dsoTotal, '· 합계', starTotal + dsoTotal);
 console.log('가장 큰 그림', Math.max.apply(null, cons.map(function (c) { return c.w; })), 'x', Math.max.apply(null, cons.map(function (c) { return c.h; })));

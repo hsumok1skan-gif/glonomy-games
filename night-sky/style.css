@@ -1394,3 +1394,32 @@ button.sky-name::after { content: ' ›'; color: #f6e3a8; }
 body.still .con-fig .sky-lines.draw line { animation: none; }
 .con-panel h2 { margin: 0; color: #f6e3a8; }
 .con-legend { margin: 10px 0 16px; line-height: 1.65; text-align: left; word-break: keep-all; }
+
+/* 은하: 유명한 별 10개가 두 갈래 나선으로 놓인다. 다 켜면 은하 빛이 은은하게 번진다 */
+.gal-glow {
+  position: absolute;
+  inset: 4% 2%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(250, 232, 180, 0.34) 0%, rgba(170, 160, 230, 0.16) 34%, rgba(120, 130, 220, 0.06) 58%, transparent 72%);
+  opacity: 0;
+  transition: opacity 2.4s ease;
+  pointer-events: none;
+}
+.sky-part.done .gal-glow { opacity: 1; }
+.k-gal .sn span { color: #cfc9b4; font-weight: 500; }
+.k-gal .sn.locked span { display: none; }
+.k-gal .sn.now span { color: var(--gold); }
+
+/* 은하단·초은하단 띠 */
+.sky-band {
+  margin: 0 10px;
+  padding: 12px;
+  text-align: center;
+  color: #7f84a3;
+  background: #0d1228;
+  border-top: 1px solid rgba(120, 140, 200, 0.18);
+  border-bottom: 1px solid rgba(120, 140, 200, 0.18);
+}
+.sky-band b { letter-spacing: 0.1em; color: #a9aecb; }
+.sky-band span { font-size: var(--fs-s); margin-left: 6px; }
+.sky-band.done b { color: #f6e3a8; }
