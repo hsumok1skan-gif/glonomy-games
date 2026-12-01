@@ -999,6 +999,12 @@ var UI = (function () {
     // 밤 알림은 한 번만 권한다. 아이가 챙기는 중이면 어른이 볼 때까지 미룬다
     $('done-remind-slot').innerHTML = (S.settings.remindAsked || kidMode) ? '' :
       '<button class="btn wide" type="button" id="done-remind" data-act="remind-open" style="margin-top:8px">밤 알림 받기</button>';
+    // R-90 홈 화면에 앱 넣기는 한 번만 권한다. 이미 홈 화면에서 연 앱(standalone)이거나 아이가 챙기는 중이면 그리지 않는다
+    var isApp = false;
+    try { isApp = !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; } catch (e) { isApp = false; }
+    var ins = $('done-install-slot');
+    if (ins) ins.innerHTML = (S.settings.installAsked === false && !isApp && !kidMode) ?
+      '<button class="btn wide" type="button" id="done-install" data-act="install-app" style="margin-top:8px">홈 화면에 내일 가방 넣기</button>' : '';
     // R-86 그날 스티커: 아이가 고른 것(history stk)이 있으면 그것, 없으면 날짜로 정한 것
     var si = Logic.stickerOf(S.history, kid.id, k);
     var s = DATA.STICKERS[si];
@@ -1600,7 +1606,8 @@ var UI = (function () {
     var r = '';
     if (!rules.length) r = miniEmpty('calendar', '요일마다 챙길 것이 없어요',{ act: 'rules-default', label: '기본 규칙 넣기' });
     rules.forEach(function (x) {
-      r += '<div class="toggle"><span>' + DATA.DOW[x.dow] + '요일 · ' + (x.kind === 'home' ? '하교 때 ' : '') + esc(x.item) + '</span><button class="btn small' + (x.on ? ' main' : '') + '" type="button" data-act="rule-toggle" data-id="' + x.id + '" aria-pressed="' + x.on + '">' + (x.on ? '켜짐' : '꺼짐') + '</button><button class="icon-btn" type="button" data-act="rule-del" data-id="' + x.id + '" aria-label="' + DATA.DOW[x.dow] + '요일 ' + esc(x.item) + ' 빼기">✕</button></div>';
+      // R-89 격주 규칙은 '격주' 표를 붙인다
+      r += '<div class="toggle"><span>' + (x.every === 2 ? '<span class="pill every-pill">격주</span> ' : '') + DATA.DOW[x.dow] + '요일 · ' + (x.kind === 'home' ? '하교 때 ' : '') + esc(x.item) + '</span><button class="btn small' + (x.on ? ' main' : '') + '" type="button" data-act="rule-toggle" data-id="' + x.id + '" aria-pressed="' + x.on + '">' + (x.on ? '켜짐' : '꺼짐') + '</button><button class="icon-btn" type="button" data-act="rule-del" data-id="' + x.id + '" aria-label="' + DATA.DOW[x.dow] + '요일 ' + esc(x.item) + ' 빼기">✕</button></div>';
     });
     $('rules-list').innerHTML = r;
     var st = '';
@@ -1681,6 +1688,7 @@ var UI = (function () {
       setRow('backup', '가져오기', '') +
       setRow('cal-open', '가방 달력', kid ? '스티커 ' + Logic.monthStickers(S.history, kid.id, ym) + '장' : '') +
       setRow('remind-open', '밤 알림', st.remindAt || '꺼짐') +
+      setRow('install-app', '홈 화면에 넣기', '') +
       setRow('help', '도움말', '') +
       setRow('privacy-open', '개인정보 처리방침', '') +
       '</div>';

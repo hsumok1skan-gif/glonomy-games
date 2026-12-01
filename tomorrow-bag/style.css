@@ -974,8 +974,8 @@ body.reduce .bad { animation: none; }
 .welcome-shots .pager { flex: none; height: calc(var(--shot-h) + 8px); }
 .welcome-shots .pg { display: flex; justify-content: center; align-items: flex-start; }
 .welcome-shots .shot-box { pointer-events: none; box-shadow: 0 4px 14px var(--shadow-lift); width: min(calc(390px * var(--shot-s)), 100%); height: var(--shot-h); max-height: 220px; }
-/* 미리보기가 있으면 위 가방 그림은 줄여 미리보기 자리를 넓힌다 */
-#ov-welcome .sheet:has(.welcome-shots:not([hidden])) #welcome-demo { width: 96px; height: 96px; }
+/* 미리보기가 있으면 위 가방 그림은 숨긴다: 미리보기 첫 장(가방 그림)과 겹치지 않고, 그 자리를 미리보기 창에 준다 (app.js openWelcome 은 이때 welcomeDemo 를 돌리지 않는다) */
+#ov-welcome .sheet:has(.welcome-shots:not([hidden])) #welcome-demo { display: none; }
 .done-burst { animation: burst 0.5s ease-out; }
 @keyframes burst { 0% { transform: scale(1); } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
 body.reduce .done-burst { animation: none; }
@@ -1016,7 +1016,7 @@ body.reduce .confetti { display: none; }
 /* 키가 작은 화면(가로로 든 휴대폰 등)에서는 가방 그림을 줄인다 */
 @media (max-height: 640px) {
   .bag-stage { min-height: 80px; }
-  .welcome-art, #welcome-demo, #ov-welcome .sheet:has(.welcome-shots:not([hidden])) #welcome-demo { width: 84px; height: 84px; }
+  .welcome-art, #welcome-demo { width: 84px; height: 84px; }
   .pick-area { height: 40dvh; }
   .help-sheet { --shot-s: 0.26; }
   .cal-d { max-height: 38px; }

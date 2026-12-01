@@ -1355,6 +1355,23 @@
     if (asked) asked.parentNode.removeChild(asked);
     openSheet('sheet-remind');
   }
+  // ---- R-90 홈 화면에 앱 넣기: 브라우저가 준 설치 창(installEvt)이 있으면 띄우고, 없으면(iOS 사파리 등) 방법을 알려 준다 ----
+  var installEvt = null;
+  function installApp() {
+    var ev = installEvt;
+    if (ev && typeof ev.prompt === 'function') {
+      installEvt = null;   // 설치 창은 한 번만 띄울 수 있다
+      try {
+        var p = ev.prompt();
+        if (p && typeof p.catch === 'function') p.catch(function () { /* 닫아도 앱은 돈다 */ });
+      } catch (e) { UI.toast('브라우저 메뉴에서 "홈 화면에 추가"를 눌러 주세요'); }
+    } else {
+      UI.toast('공유 → "홈 화면에 추가"를 누르면 아이콘으로 바로 열려요');
+    }
+    if (S.settings.installAsked !== true) { S.settings.installAsked = true; save(); }
+    var b = $('done-install');   // 다 챙김 창에서 눌렀으면 다시 보이지 않게
+    if (b) b.parentNode.removeChild(b);
+  }
   function submitRemind() {
     var t = $('remind-time').value;
     if (!/^\d{2}:\d{2}$/.test(t)) return UI.fieldErr('remind-time', 'remind-err', '시각을 골라 주세요.');
@@ -1423,7 +1440,10 @@
     // 쪽마다 볼 곳: 가방 그림 · 가방 시트 칸 · 시간표 (UI.renderWelcomeShots 가 그 부분을 창 가운데 둔다)
     var n = UI.renderWelcomeShots(shots.slice(0, 3), ['.bag-stage', '#bs-pages, .grid', '.week']);
     V.pg.welcome = 0;
-    UI.openSheet('ov-welcome'); UI.welcomeDemo(true);
+    UI.openSheet('ov-welcome');
+    // 미리보기가 있으면 #welcome-demo 는 CSS 로 숨으므로 가방 그림 타이머를 돌리지 않는다(멈추고 비운다). 미리보기가 없을 때만 돌린다
+    if (n > 0) UI.welcomeDemo(false); else UI.welcomeDemo(true);
+    UI.fitWelcomeShots();
     clearTimeout(welcomeTimer);
     welcomeTimer = null;
     if (n > 1 && !document.body.classList.contains('reduce')) welcomeTimer = setTimeout(welcomeTick, WELCOME_MS);
@@ -1663,7 +1683,7 @@
     if (Array.isArray(k[which])) return k[which];
     if (!make) return S[which];
     k[which] = which === 'rules' ?
-      S.rules.map(function (r) { var o = { id: r.id, dow: r.dow, item: r.item, on: r.on }; if (r.kind) o.kind = r.kind; return o; }) : S.daily.slice();
+      S.rules.map(function (r) { var o = { id: r.id, dow: r.dow, item: r.item, on: r.on }; if (r.kind) o.kind = r.kind; if (r.every === 2) { o.every = 2; if (r.from) o.from = r.from; } return o; }) : S.daily.slice();
     return k[which];
   }
   function dWho() { var k = dScopeKid(); return k ? Logic.nameI(k.name) + ' ' : ''; }
@@ -1696,11 +1716,16 @@
     if (cur.length >= 20) return UI.fieldErr('rule-add', 'rule-err', '요일마다 챙길 것은 20개까지 넣을 수 있어요.');
     UI.clearErr('rule-add', 'rule-err');
     rememberUndo();
-    dList('rules', true).push({ id: Store.uid('r'), dow: dow, item: t, on: true });
+    // R-89 격주: 지금 가방 날짜(bagKey)가 든 주를 기준 주로 둔다 → 이번 주(가방 날의 주)부터 2주마다
+    var every = $('rule-every') && +$('rule-every').value === 2 ? 2 : 1;
+    var rule = { id: Store.uid('r'), dow: dow, item: t, on: true };
+    if (every === 2) { rule.every = 2; rule.from = bagKey(); }
+    dList('rules', true).push(rule);
     $('rule-add').value = '';
+    if ($('rule-every')) $('rule-every').value = '1';
     save();
     renderAll();
-    UI.toast(dWho() + DATA.DOW[dow] + '요일마다 ' + t + '을(를) 챙겨요', true);
+    UI.toast(dWho() + (every === 2 ? '2주마다 ' : '') + DATA.DOW[dow] + '요일' + (every === 2 ? '에 ' : '마다 ') + t + '을(를) 챙겨요', true);
   }
 
   // ---- 설정 ----
@@ -2120,6 +2145,7 @@
     'times-open': openTimes,
     'times-default': timesDefault,
     'remind-open': openRemind,
+    'install-app': installApp,
     'look-open': function () { UI.renderLook(S); openSheet('sheet-look'); },
     'privacy-open': function () { openSheet('sheet-privacy'); },
     // 시간표 방과후 칸: 비었으면 바로 넣기, 있으면 그 요일 방과후 목록
@@ -2795,6 +2821,13 @@
   function init() {
     var ml = $('manifest-link');  // 홈 화면 추가 (웹 주소로 열었을 때만)
     if (ml && /^https?:$/.test(location.protocol)) ml.setAttribute('href', ml.getAttribute('data-href'));
+    // R-90 브라우저가 바로 띄우는 설치 창을 막아 두고, 다 챙긴 뒤 '홈 화면에 내일 가방 넣기' 버튼에서 띄운다
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
+    window.addEventListener('appinstalled', function () { installEvt = null; });
+    // 홈 화면에 넣지 않은 웹 앱의 저장 데이터가 지워지지 않게 한 번 부탁한다 (안 되는 브라우저면 그냥 넘어간다)
+    if (navigator.storage && navigator.storage.persist) {
+      try { var pp = navigator.storage.persist(); if (pp && typeof pp.catch === 'function') pp.catch(function () {}); } catch (e) { /* 그대로 */ }
+    }
     var r = Store.load();
     S = r.data;
     if (!r.ok) $('store-warn').classList.add('on');

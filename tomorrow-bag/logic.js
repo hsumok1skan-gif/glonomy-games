@@ -18,6 +18,17 @@ var Logic = (function () {
     return toKey(fromKey(k)) === k; // 2월 30일 같은 없는 날은 다른 날로 바뀌어 걸러진다
   }
 
+  // R-89 격주 규칙: every 2 이면 from 이 든 주의 월요일과 k 가 든 주의 월요일 사이 주 수가 짝수일 때만 true.
+  // every 가 없거나 1 이면(또는 from 이 틀리면) 매주 → true. 요일(r.dow)과 켜짐(r.on)은 부르는 쪽이 본다
+  function weekMon(k) { return addDays(k, -((dow(k) + 6) % 7)); }
+  function ruleOn(rule, k) {
+    if (!rule || rule.every !== 2) return true;
+    if (!validKey(k) || typeof rule.from !== 'string' || !validKey(rule.from)) return true;
+    var a = fromKey(weekMon(rule.from)).getTime(), b = fromKey(weekMon(k)).getTime();
+    var weeks = Math.round((b - a) / (7 * 86400000));
+    return weeks % 2 === 0;   // -2 % 2 === -0 도 0 과 같다 (from 앞 주도 같은 줄기로 센다)
+  }
+
   function isSchoolDay(k, holidays) {
     var w = dow(k);
     if (w === 0 || w === 6) return false;
@@ -275,7 +286,7 @@ var Logic = (function () {
     var daily = (kid && Array.isArray(kid.daily)) ? kid.daily : (state.daily || []);
     // kind 'home'(하교 때 집에 가져올 것)은 아침 가방에 넣지 않는다 → homeItems 가 모은다
     rules.forEach(function (r) {
-      if (r && r.on && r.dow === w && r.kind !== 'home') add(r.item, DATA.DOW[w] + '요일', 'rule', '📅');
+      if (r && r.on && r.dow === w && ruleOn(r, k) && r.kind !== 'home') add(r.item, (r.every === 2 ? '격주 ' : '') + DATA.DOW[w] + '요일', 'rule', '📅');
     });
     if (day) {
       day.p.forEach(function (pid, i) {
@@ -453,7 +464,7 @@ var Logic = (function () {
     var w = dow(k);
     var rules = Array.isArray(kid.rules) ? kid.rules : (state.rules || []);
     rules.forEach(function (r) {
-      if (r && r.on && r.dow === w && r.kind === 'home') push(r.item, DATA.DOW[w] + '요일');
+      if (r && r.on && r.dow === w && ruleOn(r, k) && r.kind === 'home') push(r.item, (r.every === 2 ? '격주 ' : '') + DATA.DOW[w] + '요일');
     });
     if (!state.settings) return out;   // 가방을 만들 수 없는 조각 state(글 만들기 시험 등)는 규칙 물건만
     var words = ((typeof DATA !== 'undefined' && DATA.WASH) || []).map(function (x) { return norm(x).toLowerCase(); });
@@ -1551,6 +1562,20 @@ var Logic = (function () {
     eq('입고 갈 것 isWear', isWear(wrS, '체육복') + '|' + isWear(wrS, '물병'), 'true|false');
     wrS.wear = [];
     eq('입고 갈 것 빼면 false', wrOf(wrS) + '|' + isWear(wrS, '체육복'), '|false');
+    // 9-14) R-89 격주 규칙: 2026-11-02(월) 기준 격주 월요일 '도서관 책' 은 11/02·11/16 가방에 있고 11/09 에는 없다.
+    //        매주 규칙(every 없음)은 셋 다 있다. 하교 때(kind home) 격주 규칙도 같은 주에만 나온다
+    var bwS = { packs: [], daily: [], notes: [], checks: {}, settings: { holidays: [] },
+      rules: [{ id: 'b1', dow: 1, item: '도서관 책', on: true, every: 2, from: '2026-11-02' }, { id: 'b2', dow: 1, item: '실내화 주머니', on: true },
+        { id: 'b3', dow: 1, item: '빈 물통', on: true, kind: 'home', every: 2, from: '2026-11-04' }] };
+    var bwK = { id: 'k', week: {} };
+    var bwHas = function (k, name) { return buildBag(bwS, bwK, k).items.some(function (it) { return it.name === name; }); };
+    eq('격주 규칙 11/02 있음', bwHas('2026-11-02', '도서관 책'), true);
+    eq('격주 규칙 11/09 없음', bwHas('2026-11-09', '도서관 책'), false);
+    eq('격주 규칙 11/16 있음', bwHas('2026-11-16', '도서관 책'), true);
+    eq('매주 규칙은 매주', bwHas('2026-11-09', '실내화 주머니') && bwHas('2026-11-16', '실내화 주머니'), true);
+    eq('격주 ruleOn 앞 주·매주', ruleOn(bwS.rules[0], '2026-10-19') + '|' + ruleOn(bwS.rules[0], '2026-10-26') + '|' + ruleOn(bwS.rules[1], '2026-11-09'), 'true|false|true');
+    var bwHome = function (k) { return homeItems(bwS, bwK, k).filter(function (h) { return h.name === '빈 물통'; }).length; };
+    eq('격주 하교 때', bwHome('2026-11-02') + '|' + bwHome('2026-11-09'), '1|0');
     if (typeof QR !== 'undefined') {
       // 10) QR 오류 정정: 1-M 'HELLO WORLD' 데이터 16글자의 오류 정정 10글자
       var hw = [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17];
@@ -1568,7 +1593,7 @@ var Logic = (function () {
     holidayRange: holidayRange, holidayGroups: holidayGroups, spanDays: spanDays, HOLIDAY_MAX_DAYS: HOLIDAY_MAX_DAYS,
     isSchoolDay: isSchoolDay, nextSchoolDay: nextSchoolDay, prevSchoolDay: prevSchoolDay, bagDate: bagDate,
     label: label, shortLabel: shortLabel, relLabel: relLabel, dayLabel: dayLabel, shortDay: shortDay, nameI: nameI,
-    buildBag: buildBag, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
+    buildBag: buildBag, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
     iconFor: iconFor, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,
     missCounts: missCounts, upcoming: upcoming, buyText: buyText,setupSteps: setupSteps, gradeWeek: gradeWeek, parseWeekText: parseWeekText, defaultTimes: defaultTimes, periodTimes: periodTimes, checkTimes: checkTimes, lunchAfter: lunchAfter, MAX_P: MAX_P, shareText: shareText, doneText: doneText, teacherPack: teacherPack, teacherUnpack: teacherUnpack, mergeTeacher: mergeTeacher, familyPack: familyPack, familyUnpack: familyUnpack, mergeFamily: mergeFamily, remindIcs: remindIcs, selfTest: selfTest, findPack: findPack, norm: norm, splitQty: splitQty,
     GROUPS: GROUPS, GROUP_NAME: GROUP_NAME

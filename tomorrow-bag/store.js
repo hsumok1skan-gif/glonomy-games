@@ -60,6 +60,7 @@ var Store = (function () {
         setupDone: false,
         remindAt: '',                                        // 달력 파일로 받은 밤 알림 시각 (받은 적 없으면 '')
         remindAsked: false,                                  // 다 챙김 창에서 밤 알림을 한 번 권했다
+        installAsked: false,                                 // R-90 다 챙김 창에서 홈 화면에 앱 넣기를 한 번 권했다
         firstBagSeen: false,                                 // 아이를 넣자마자 보여 준 처음 가방 카드를 닫았다
         coachSeen: false,                                    // 가방 시트에서 처음 한 칸을 눌러 봤다 (누르기 안내를 끈다)
         holdTipSeen: false,                                  // 처음 챙긴 뒤 길게 누르기 말풍선을 봤거나 직접 길게 눌러 봤다
@@ -122,6 +123,7 @@ var Store = (function () {
     if (typeof d.settings.speak !== 'boolean') d.settings.speak = base.settings.speak;
     if (typeof d.settings.holdTipSeen !== 'boolean') d.settings.holdTipSeen = base.settings.holdTipSeen;
     if (typeof d.settings.tourSeen !== 'boolean') d.settings.tourSeen = base.settings.tourSeen;
+    if (typeof d.settings.installAsked !== 'boolean') d.settings.installAsked = false;   // R-90
     if (!Array.isArray(d.settings.holidays)) d.settings.holidays = [];
     // 약속 상: n 은 0~60 정수, prize 는 앞뒤 빈칸을 뺀 20자 이하 글, since 는 YYYY-MM-DD 일 때만 남긴다
     var go = d.settings.goal;
@@ -177,6 +179,17 @@ var Store = (function () {
     }
     markKind(d.rules);
     d.kids.forEach(function (k) { markKind(k.rules); });
+    // R-89 격주 규칙: every 는 1·2 만(아니면 지운다 → 매주), from 은 YYYY-MM-DD 날짜 꼴만(아니면 지운다)
+    function fixEvery(list) {
+      if (!Array.isArray(list)) return;
+      list.forEach(function (r) {
+        if (!r || typeof r !== 'object') return;
+        if (r.every !== undefined && r.every !== 1 && r.every !== 2) delete r.every;
+        if (r.from !== undefined && !(typeof r.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.from))) delete r.from;
+      });
+    }
+    fixEvery(d.rules);
+    d.kids.forEach(function (k) { fixEvery(k.rules); });
     // R-86 가방 기록의 고른 스티커(stk): 0~11 정수가 아니면 지운다
     if (Array.isArray(d.history)) d.history.forEach(function (h) {
       if (h && typeof h === 'object' && h.stk !== undefined && !validStk(h.stk)) delete h.stk;
