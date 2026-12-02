@@ -432,6 +432,15 @@ body.reduce .stk.big { animation: none; }
 .pick-stk:disabled.on { opacity: 1; }
 .pick-stk .pk-new { position: absolute; top: -4px; right: -6px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: var(--t-1); font-weight: 900; line-height: 1.5; }
 body.reduce .pick-stk { transition: none; }
+/* R-92 어른 확인 버튼: 길게 누르는 동안(.holding) 왼쪽부터 900ms 에 걸쳐 차오른다 */
+.done-confirm-slot { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 0 8px; }
+.done-confirm-slot:empty { display: none; }
+.confirm-btn { position: relative; overflow: hidden; border: 2px dashed var(--gold); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.confirm-btn .cf-fill { position: absolute; inset: 0; background: var(--subsoft); transform: scaleX(0); transform-origin: left center; transition: transform .15s ease-out; }
+.confirm-btn.holding .cf-fill { transform: scaleX(1); transition: transform 900ms linear; }
+.confirm-btn .cf-t { position: relative; font-weight: 800; }
+body.reduce .confirm-btn .cf-fill, body.reduce .confirm-btn.holding .cf-fill { transition: none; }
+body.reduce .confirm-btn.holding .cf-fill { transform: scaleX(1); }
 .done-week { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 280px; margin: 2px auto 8px; }
 .dw-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 0 7px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
 .dw-cell .dw-d { font-size: var(--t-1); font-weight: 800; color: var(--muted); }
@@ -479,6 +488,10 @@ body.reduce .kid-ava.ava-hop, body.reduce .kid-ava.ava-party { animation: none; 
 .cal-d .cn { position: absolute; top: 2px; left: 4px; font-size: var(--t-1); }
 .cal-d.got .stk { width: 70%; height: 70%; max-width: 34px; max-height: 34px; font-size: var(--t-2); }
 .cal-d.got .stk-pic { width: 20px; height: 20px; }
+/* R-92 아이가 챙기고 어른 확인을 기다리는 날: 흐린 스티커 (점선 테두리, :root 변수 색만) */
+.cal-d.pending { border: 1px dashed var(--gold); }
+.cal-d.pending .stk { width: 70%; height: 70%; max-width: 34px; max-height: 34px; font-size: var(--t-2); opacity: 0.4; }
+.cal-d.pending .stk-pic { width: 20px; height: 20px; }
 .cal-sum { text-align: center; margin-top: 8px; }
 .cal-sum p { margin: 0; }
 .cal .mini-empty { grid-column: 1 / -1; }
@@ -968,14 +981,18 @@ body.reduce .bad { animation: none; }
 /* 처음 안내 뒤 바탕: 빈 회색 카드가 비치지 않게 바탕색으로 덮는다 */
 #ov-welcome { background: var(--bg); }
 #ov-welcome .sheet { box-shadow: 0 10px 40px var(--shadow-lift); overflow-y: auto; }   /* 버튼 3개: 아주 낮은 화면에서도 마지막 버튼까지 닿게 (미리보기는 fitWelcomeShots 가 먼저 줄인다) */
-/* 처음 안내의 실제 화면 미리보기 (크게 키운 화면 3장을 높이 220px 이하 창으로 잘라 볼 곳만, 창 높이는 UI.fitWelcomeShots 가 화면에 맞게 줄인다) */
-.welcome-shots { --shot-s: 0.72; --shot-h: 220px; flex: none; display: flex; flex-direction: column; margin-top: 8px; }
+/* 처음 안내의 실제 화면 미리보기 (크게 키운 화면 3장을 잘라 볼 곳만 보이는 창. 창 높이는 UI.fitWelcomeShots 가 화면에 맞게 정한다: 남는 높이가 있으면 최대 420px 까지 키워 위아래 빈 곳을 채우고, 넘치면 줄인다) */
+.welcome-shots { --shot-s: 0.72; --shot-h: 260px; flex: none; display: flex; flex-direction: column; margin-top: 8px; }
 .welcome-shots[hidden] { display: none; }
 .welcome-shots .pager { flex: none; height: calc(var(--shot-h) + 8px); }
 .welcome-shots .pg { display: flex; justify-content: center; align-items: flex-start; }
-.welcome-shots .shot-box { pointer-events: none; box-shadow: 0 4px 14px var(--shadow-lift); width: min(calc(390px * var(--shot-s)), 100%); height: var(--shot-h); max-height: 220px; }
+.welcome-shots .shot-box { pointer-events: none; box-shadow: 0 4px 14px var(--shadow-lift); width: min(calc(390px * var(--shot-s)), 100%); height: var(--shot-h); }
 /* 미리보기가 있으면 위 가방 그림은 숨긴다: 미리보기 첫 장(가방 그림)과 겹치지 않고, 그 자리를 미리보기 창에 준다 (app.js openWelcome 은 이때 welcomeDemo 를 돌리지 않는다) */
 #ov-welcome .sheet:has(.welcome-shots:not([hidden])) #welcome-demo { display: none; }
+/* 휴대폰 세로 화면: 처음 안내 카드를 화면 높이만큼 세우고 내용을 세로 전체에 펴서, 카드 위아래에 빈 종이색이 남지 않게 한다 (남는 높이는 fitWelcomeShots 가 미리보기 창에 먼저 준다) */
+@media (max-width: 560px) {
+  #ov-welcome.dim.center .sheet { min-height: calc(100vh - 32px); min-height: calc(100dvh - 32px); justify-content: space-between; }   /* space-between: 아주 낮은 화면에서 넘쳐도 위쪽이 잘리지 않고 스크롤로 닿는다 */
+}
 .done-burst { animation: burst 0.5s ease-out; }
 @keyframes burst { 0% { transform: scale(1); } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
 body.reduce .done-burst { animation: none; }

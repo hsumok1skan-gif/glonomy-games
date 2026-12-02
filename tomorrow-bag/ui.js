@@ -34,7 +34,14 @@ var UI = (function () {
     for (var j = 0; j < tabs.length; j++) tabs[j].classList.toggle('on', tabs[j].getAttribute('data-to') === name);
   }
 
-  function openSheet(id) { transit($(id), true); }
+  // R-93 시트를 열면 브라우저 기록을 한 칸 남긴다: 휴대폰 뒤로가기가 앱을 떠나지 않고 맨 위 시트만 닫는다 (app.js onPop)
+  function openSheet(id) {
+    transit($(id), true);
+    try {
+      var st = history.state;
+      if (!(st && st.sheet === id)) history.pushState({ sheet: id }, '');   // 같은 시트가 이미 맨 위면 다시 넣지 않는다
+    } catch (e) { /* file:// 등 기록을 못 남기는 곳이면 그냥 연다 */ }
+  }
   function closeSheet(id) { transit($(id), false); }
   function openSheets() { return document.querySelectorAll('.dim.on'); }
   function isOpen(id) { var el = $(id); return !!el && el.classList.contains('on'); }
@@ -1030,6 +1037,14 @@ var UI = (function () {
     pw.setAttribute('data-kid', kid.id);
     pw.setAttribute('data-date', k);
     pw.innerHTML = '<span class="pick-h tiny">갖고 싶은 스티커를 골라요</span><span class="pick-row">' + ph + '</span>';
+    // R-92 아이가 챙긴 날(history pending)은 #done-sticker 바로 아래에 어른 확인 버튼(길게 누르기)을 둔다
+    var pend = false;
+    S.history.forEach(function (h) { if (h.kid === kid.id && h.date === k && h.pending === true) pend = true; });
+    var cf = $('done-confirm-slot');
+    if (cf) cf.innerHTML = pend ?
+      '<button class="btn wide confirm-btn" type="button" id="done-confirm" data-act="adult-confirm" data-kid="' + esc(kid.id) + '" data-date="' + k + '" aria-label="어른이 길게 눌러 확인, 스티커는 확인한 뒤 모음판에 들어가요">' +
+      '<span class="cf-fill" aria-hidden="true"></span><span class="cf-t">어른이 길게 눌러 확인</span></button>' +
+      '<span class="cf-note tiny muted">어른이 가방을 보고 확인하면 스티커가 모여요</span>' : '';
     $('done-week').innerHTML = doneWeekHTML(S, kid, k);
     // 연속으로 다 챙긴 날이 2일 이상일 때만 보인다 (끊긴 날은 아무 말도 하지 않는다)
     var sk = Logic.streak(S.history, kid.id, k, S.settings.holidays);
@@ -1162,14 +1177,21 @@ var UI = (function () {
     $('goal-box').hidden = false;
     renderGoal(S, kid);
     var first = new Date(y, m - 1, 1, 12).getDay(), days = new Date(y, m, 0, 12).getDate();
-    var full = {};
-    S.history.forEach(function (h) { if (h.kid === kid.id && h.date.slice(0, 7) === ym && h.total > 0 && h.done === h.total) full[h.date] = true; });
+    var full = {}, pend = {};
+    S.history.forEach(function (h) {
+      if (h.kid === kid.id && h.date.slice(0, 7) === ym && h.total > 0 && h.done === h.total) {
+        full[h.date] = true;
+        if (h.pending === true) pend[h.date] = true;   // R-92 아이가 챙기고 어른 확인을 기다리는 날
+      }
+    });
     var h = '', today = Logic.toKey(new Date());
     DATA.DOW.forEach(function (d) { h += '<span class="cal-h">' + d + '</span>'; });
     for (var i = 0; i < first; i++) h += '<span class="cal-d empty"></span>';
     for (var d = 1; d <= days; d++) {
       var k = ym + '-' + (d < 10 ? '0' : '') + d;
-      h += '<span class="cal-d' + (full[k] ? ' got' : '') + (k === today ? ' today' : '') + '"' + (k === today ? ' aria-current="date"' : '') + '><span class="cn">' + d + '</span>' + (full[k] ? stickerHTML(k, false, Logic.stickerOf(S.history, kid.id, k)) : '') + '</span>';
+      // R-92 확인 대기 날은 'pending' 으로 흐린 스티커를 그린다 (스티커 수·모음판에는 아직 들지 않는다)
+      h += '<span class="cal-d' + (full[k] ? (pend[k] ? ' pending' : ' got') : '') + (k === today ? ' today' : '') + '"' + (k === today ? ' aria-current="date"' : '') +
+        (pend[k] ? ' title="어른 확인을 기다려요"' : '') + '><span class="cn">' + d + '</span>' + (full[k] ? stickerHTML(k, false, Logic.stickerOf(S.history, kid.id, k)) : '') + '</span>';
     }
     $('cal-grid').innerHTML = h;
     var n = Logic.monthStickers(S.history, kid.id, ym);
@@ -1904,8 +1926,8 @@ var UI = (function () {
   }
 
   // 처음 안내의 실제 화면 미리보기: 찍어 둔 가방·가방 시트·시간표 3장을 크게 키워, 쪽마다 볼 곳(focus)만 잘린 창에 보여 옆으로 넘긴다
-  // 화면 전체를 줄이면 글자가 6~7px 로 뭉개져서, 0.72 배로 키우고 높이 220px 창 가운데에 그 부분을 둔다
-  var WELCOME_S = 0.72, WELCOME_H = 220, WELCOME_MIN_H = 110;
+  // 화면 전체를 줄이면 글자가 6~7px 로 뭉개져서, 0.72 배로 키우고 높이 260px(남는 높이가 있으면 최대 420px) 창 가운데에 그 부분을 둔다
+  var WELCOME_S = 0.72, WELCOME_H = 260, WELCOME_MIN_H = 110, WELCOME_MAX_H = 420;
   // 쪽마다 볼 곳: 가방 그림 · 가방 시트 칸(찍은 그림에는 id 가 없어 .grid 로 찾는다) · 시간표
   var WELCOME_FOCUS = ['.bag-stage', '#bs-pages, .grid', '.week'];
   function renderWelcomeShots(shots, focus) {
@@ -1955,7 +1977,33 @@ var UI = (function () {
       shot.style.transform = 'translate(' + tx.toFixed(1) + 'px, ' + ty.toFixed(1) + 'px) scale(' + s + ')';
     }
   }
-  // 390×844 같은 화면에서 처음 안내가 스크롤 없이 들어가게, 넘치면 창 높이만 줄인다 (--shot-s 는 0.7 아래로 줄이지 않는다)
+  // 처음 안내 카드가 자랄 수 있는 가장 큰 높이: 카드의 max-height(92dvh)와 바탕(#ov-welcome)의 안쪽 높이 가운데 작은 것
+  function welcomeSheetMax(sheet) {
+    var cs = getComputedStyle(sheet), mh = parseFloat(cs.maxHeight);
+    var dim = sheet.parentElement, lim = Infinity;
+    if (dim) {
+      var ds = getComputedStyle(dim);
+      lim = dim.clientHeight - (parseFloat(ds.paddingTop) || 0) - (parseFloat(ds.paddingBottom) || 0);
+    }
+    if (!(mh > 0) || mh > lim) mh = lim;
+    if (!(mh > 0) || !isFinite(mh)) mh = 0;
+    // 좁은 화면에서는 style.css 가 카드를 화면 높이로 늘려 두므로(min-height) 그 높이가 더 크면 그것을 쓴다
+    return Math.max(mh, sheet.clientHeight);
+  }
+  // 카드 안 내용이 실제로 차지하는 높이: 보이는 자식의 높이+바깥 여백과 카드 위아래 안쪽 여백을 더한다
+  // (카드가 min-height 로 늘어나 있으면 scrollHeight 는 clientHeight 와 같아져 남는 높이를 알 수 없어서 직접 잰다)
+  function welcomeContentH(sheet) {
+    var cs = getComputedStyle(sheet), sum = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    for (var c = sheet.firstElementChild; c; c = c.nextElementSibling) {
+      var st = getComputedStyle(c);
+      if (st.display === 'none' || st.position === 'absolute' || st.position === 'fixed') continue;
+      sum += c.offsetHeight + (parseFloat(st.marginTop) || 0) + (parseFloat(st.marginBottom) || 0);
+    }
+    return Math.ceil(Math.max(sum, 0));
+  }
+  // 390×844 같은 화면에서 처음 안내가 스크롤 없이 화면을 채우게: 넘치면 창 높이를 줄이고(최소 WELCOME_MIN_H),
+  // 남는 높이가 있으면(카드 내용 scrollHeight 가 카드가 될 수 있는 높이 clientHeight 보다 작으면) 그만큼 창을 키운다(최대 WELCOME_MAX_H).
+  // --shot-s 는 0.7 아래로 줄이지 않는다. 창 높이가 바뀌면 볼 곳을 다시 맞춘다(aimWelcomeShots).
   function fitWelcomeShots() {
     var root = $('welcome-shots');
     if (!root || root.hidden) return;
@@ -1968,6 +2016,19 @@ var UI = (function () {
       if (over > 0) {
         h = Math.max(WELCOME_MIN_H, Math.floor(WELCOME_H - over - 2));
         root.style.setProperty('--shot-h', h + 'px');
+      } else {
+        // 남는 높이 = 카드가 될 수 있는 높이 - 내용 높이 (scrollHeight 가 clientHeight 보다 작은 것과 같은 뜻)
+        var room = Math.floor(welcomeSheetMax(sheet) - Math.min(sheet.scrollHeight, welcomeContentH(sheet)));
+        if (room > 2) {
+          h = Math.min(WELCOME_MAX_H, WELCOME_H + room - 2);
+          root.style.setProperty('--shot-h', h + 'px');
+          // 키운 뒤 글꼴·줄바꿈 차이로 넘치면 넘친 만큼 되돌린다
+          var over2 = sheet.scrollHeight - sheet.clientHeight;
+          if (over2 > 0) {
+            h = Math.max(WELCOME_H, h - over2 - 2);
+            root.style.setProperty('--shot-h', h + 'px');
+          }
+        }
       }
     }
     aimWelcomeShots(root, s);

@@ -124,10 +124,19 @@
     if (el.id === 'sheet-bag' && V.kidMode) return false;   // 아이가 챙겨요: 어른이 끄기 전에는 닫히지 않는다
     return true;
   }
+  // R-93 popClosing: 뒤로가기(popstate)로 닫는 중이면 기록이 이미 한 칸 빠졌으니 다시 back 하지 않는다
+  var popClosing = false, popSkip = 0;
   function closeEl(el) {
     UI.closeSheet(el.id);
     if (el.id === 'ov-confirm') confirmFn = null;
     if (el.id === 'sheet-bag') UI.hideBubble();
+    // ✕·바깥 누르기·Esc·끌어내리기로 닫으면 이 시트가 쌓은 기록 한 칸을 지운다 (맨 위 기록이 이 시트일 때만)
+    if (!popClosing) {
+      try {
+        var st = history.state;
+        if (st && st.sheet === el.id) { popSkip++; history.back(); }   // 이 back 이 부르는 popstate 는 onPop 이 버린다
+      } catch (e) { /* file:// 등 기록을 못 쓰는 곳이면 그냥 닫는다 */ }
+    }
   }
   function closeTop() {
     if (V.tour !== null) { endTour(); return true; }   // 예시 둘러보기가 맨 위 (Esc 로도 끝내고 다시 띄우지 않는다)
@@ -137,6 +146,28 @@
     if (!canClose(el)) return false;
     closeEl(el);
     return true;
+  }
+
+  // R-93 휴대폰 뒤로가기: 열린 시트가 있으면 closeTop() 과 같은 규칙으로 맨 위 시트만 닫는다.
+  // 닫으면 안 되는 창(처음 안내, 아이가 챙겨요 중 가방 시트)이면 기록을 다시 넣어 앱을 떠나지 않게 막는다.
+  var popHash = '';
+  function onPop(e) {
+    var h = location.hash || '';
+    if (popSkip > 0) { popSkip--; popHash = h; return; }   // closeEl 이 스스로 부른 history.back()
+    if (h !== popHash) { popHash = h; return; }   // 가족·선생님 링크(#f= #t=)·clearHash 로 주소가 바뀐 것은 hashchange 가 맡는다
+    if (UI.bubbleOpen()) UI.hideBubble();
+    var on = UI.openSheets();
+    if (V.tour === null && !on.length) {
+      // 열린 시트가 없는데 버튼으로 닫은 시트의 옛 기록이면 건너뛰어, 뒤로가기를 여러 번 눌러야 하지 않게 한다
+      if (e && e.state && e.state.sheet) { try { history.back(); } catch (x) { /* 그대로 */ } }
+      return;
+    }
+    popClosing = true;
+    var shut = false;
+    try { shut = closeTop(); } finally { popClosing = false; }
+    if (shut) return;
+    var top = on[on.length - 1];
+    try { history.pushState({ sheet: top ? top.id : 'sheet' }, ''); } catch (x) { /* 그대로 */ }
   }
 
   // 지우기·바꾸기 전에 한 번 더 묻기
@@ -594,6 +625,7 @@
         if (h.auto) s.auto = true;
         if (h.sample) s.sample = true;
         if (Logic.validStk(h.stk)) s.stk = h.stk;   // R-86 아이가 고른 스티커는 남긴다
+        if (h.pending === true) s.pending = true;   // R-92 어른 확인 대기는 확인할 때까지 남긴다
         S.history[j] = s;
         return;
       }
@@ -717,10 +749,38 @@
     if (V.kidMode) speak(DATA.STICKERS[n].name + ' 스티커');
     renderAll();
   }
+  // R-92 어른 확인: #done-confirm 을 900ms 길게 누르면 그날 기록의 pending 을 지우고 저장한 뒤 다 챙겼어요 창을 다시 그린다
+  var CONFIRM_HOLD_MS = 900;
+  function adultConfirm(b) {
+    var kidId = b && b.getAttribute('data-kid'), k = b && b.getAttribute('data-date');
+    var kid = null;
+    S.kids.forEach(function (x) { if (x.id === kidId) kid = x; });
+    if (!kid || !k) return false;
+    var h = null;
+    S.history.forEach(function (x) { if (x.kid === kid.id && x.date === k && x.pending === true) h = x; });
+    if (!h) return false;
+    delete h.pending;
+    save();
+    UI.renderDone(S, kid, k, V.kidMode);
+    renderAll();
+    SFX.done();
+    haptic([20, 60, 30]);
+    UI.toast('어른이 확인했어요. 스티커가 모음판에 들어갔어요');
+    var st = document.querySelector('#done-sticker [data-act="sticker-stick"]');
+    if (st) st.focus();
+    return true;
+  }
+  // 짧게 누르면(또는 키보드로 누르면) 길게 누르라고만 알린다
+  function adultConfirmTap() {
+    UI.toast('어른이 버튼을 길게 눌러 확인해요');
+    haptic(8);
+  }
   function completeBag(kid, k) {
     var snap = Logic.snapshot(S, kid, k);
     if (!snap.total || snap.done !== snap.total) return;
     keepStk(snap, kid, k);   // R-86 그날 이미 고른 스티커(stk 0~11)가 있으면 새 기록에도 담는다
+    // R-92 아이가 챙겨요로 다 챙긴 날은 어른이 확인할 때까지 대기(pending). 어른이 챙기면 바로 확정
+    if (V.kidMode) snap.pending = true;
     S.history = S.history.filter(function (h) { return !(h.kid === kid.id && h.date === k); });
     S.history.push(snap);
     save();
@@ -2162,6 +2222,7 @@
     },
     // R-86 다 챙겼어요 창: 스티커 셋 중 하나 고르기
     'sticker-pick': function (b) { pickSticker(b); },
+    'adult-confirm': adultConfirmTap,   // R-92 짧게 누르면 안내만. 확인은 onDown 의 900ms 길게 누르기
     'kid-pick': function (b) { S.cur = b.getAttribute('data-id'); V.offset = 0; save(); renderAll(); },
     // 다 챙겼어요 창에서 동생(형) 가방으로 바로: 창을 닫고 그 아이로 바꿔 챙길 날 가방을 연다
     'next-kid-bag': function (b) {
@@ -2522,6 +2583,13 @@
 
   // ---- 길게 누르기(칸의 이유·내일은 빼기, 아이가 챙겨요 끄기)와 옆으로 밀기(쪽·날짜) ----
   var press = null, swipe = null, eatClick = false;
+  // 길게 누르기를 그만둔다 (타이머를 멈추고, 어른 확인 버튼이 차오르던 것도 되돌린다)
+  function dropPress() {
+    if (!press) return;
+    clearTimeout(press.timer);
+    if (press.el && press.el.classList) press.el.classList.remove('holding');
+    press = null;
+  }
   // ---- 시트를 아래로 끌어 닫기: 손잡이(.grab)·머리(.sheet-head, 버튼 밖)·가방 입구(.bag-top)를 잡고 끈다 ----
   var sdrag = null;
   var SHEET_CLOSE = 80, SHEET_UP_PULL = 0.3;   // 80px 넘게 끌어내리면 닫힘, 위로 끌면 손가락의 0.3 만큼만 따라옴
@@ -2584,7 +2652,7 @@
       if (dy < 0 && Math.abs(dy) > Math.abs(dx) && -dy >= CELL_LIFT_START) {
         if (swipe && swipe.drag) { cdrag = null; return false; }   // 이미 옆으로 미는 중이면 쪽 밀기가 먼저
         c.lift = true;
-        if (press) { clearTimeout(press.timer); press = null; }   // 길게 누르기 취소
+        if (press) dropPress();   // 길게 누르기 취소
         swipe = null;   // 쪽 밀기 취소
         c.ic.classList.add('lift');
         c.el.classList.add('lifting');
@@ -2633,15 +2701,22 @@
     if (cell && !(cdrag && cdrag.lift)) cdrag = { el: cell, ic: cell.querySelector('.it-ic'), x: e.clientX, y: e.clientY, pid: e.pointerId, done: cell.classList.contains('done'), lift: false };
     else if (!cell && !(cdrag && cdrag.lift)) cdrag = null;
     var kidBtn = e.target.closest('#kid-mode');
-    if (cell || (kidBtn && V.kidMode)) {
-      var el = cell || kidBtn;
+    // R-92 어른 확인 버튼: 900ms 길게 누르면 확인 (누르는 동안 'holding' 으로 버튼이 차오른다)
+    var cfBtn = e.target.closest('#done-confirm');
+    if (cfBtn && cfBtn.disabled) cfBtn = null;
+    if (cell || (kidBtn && V.kidMode) || cfBtn) {
+      var el = cfBtn || cell || kidBtn;
+      if (press) dropPress();
       press = { el: el, x: e.clientX, y: e.clientY };
+      if (cfBtn) cfBtn.classList.add('holding');
       press.timer = setTimeout(function () {
         if (!press) return;
         eatClick = true;
-        if (press.el.id === 'kid-mode') kidModeOff(); else showWhy(press.el);
+        var pe = press.el;
         press = null;
-      }, cell ? 520 : 900);
+        if (pe.id === 'done-confirm') { pe.classList.remove('holding'); adultConfirm(pe); }
+        else if (pe.id === 'kid-mode') kidModeOff(); else showWhy(pe);
+      }, cell ? 520 : cfBtn ? CONFIRM_HOLD_MS : 900);
     }
     if (swipe && swipe.drag) return;   // 미는 중에 닿은 다른 손가락은 쪽을 건드리지 않는다
     var sw = e.target.closest('.pager, [data-swipe]');
@@ -2651,7 +2726,7 @@
   function onMove(e) {
     if (sheetDragMove(e)) return;
     if (cellDragMove(e)) return;
-    if (press &&(Math.abs(e.clientX - press.x) > 10 || Math.abs(e.clientY - press.y) > 10)) { clearTimeout(press.timer); press = null; }
+    if (press &&(Math.abs(e.clientX - press.x) > 10 || Math.abs(e.clientY - press.y) > 10)) dropPress();
     var s = swipe;
     if (!s || e.pointerId !== s.pid) return;
     var dx = e.clientX - s.x, dy = e.clientY - s.y;
@@ -2661,7 +2736,7 @@
       s.drag.classList.add('dragging');
       // 창 밖에서 놓아도 pointerup 을 받는다
       try { s.el.setPointerCapture(e.pointerId); } catch (err) { /* 못 잡아도 창 안에서는 그대로 돈다 */ }
-      if (press) { clearTimeout(press.timer); press = null; }
+      if (press) dropPress();
       UI.hideBubble();
     }
     if (s.day) { s.drag.style.transform = 'translateX(' + Math.round(dx * DAY_PULL) + 'px)'; return; }
@@ -2685,7 +2760,7 @@
   function onUp(e) {
     if (sheetDragEnd(e, false)) return;
     if (cellDragEnd(e, false)) return;
-    if (press) { clearTimeout(press.timer); press = null; }
+    if (press) dropPress();
     var s = swipe;
     if (!s || e.pointerId !== s.pid) return;
     swipe = null;
@@ -2698,7 +2773,7 @@
   function onCancel(e) {
     if (sheetDragEnd(e, true)) return;
     if (cellDragEnd(e, true)) return;
-    if (press) { clearTimeout(press.timer); press = null; }
+    if (press) dropPress();
     var s = swipe;
     if (!s || e.pointerId !== s.pid) return;
     swipe = null;
@@ -2727,9 +2802,7 @@
     // 시트 바깥(어두운 배경)을 누르면 닫기 (처음 안내, 아이가 챙겨요 중인 가방 시트는 빼고)
     if (e.target.classList && e.target.classList.contains('dim') && e.target.id !== 'ov-welcome') {
       if (e.target.id === 'sheet-bag' && V.kidMode) return;
-      UI.closeSheet(e.target.id);
-      if (e.target.id === 'ov-confirm') confirmFn = null;
-      if (e.target.id === 'sheet-bag') UI.hideBubble();
+      closeEl(e.target);   // R-93 closeEl 이 쌓인 기록 한 칸도 지운다
     }
   }
 
@@ -2854,6 +2927,11 @@
     window.addEventListener('resize', function () { if (UI.isOpen('ov-welcome')) UI.fitWelcomeShots(); });
     window.addEventListener('hashchange', readTeachHash);
     window.addEventListener('hashchange', readFamilyHash);
+    popHash = location.hash || '';
+    // 새로 고침으로 다시 열면 시트는 닫혀 있는데 기록에 옛 sheet 표시가 남아 있을 수 있어 지운다
+    try { if (history.state && history.state.sheet) history.replaceState(null, ''); } catch (x) { /* 그대로 */ }
+    window.addEventListener('hashchange', function () { popHash = location.hash || ''; });
+    window.addEventListener('popstate', onPop);   // R-93 휴대폰 뒤로가기로 맨 위 시트 닫기
     setInterval(tick, 60000);
     if (!S.settings.welcomed && !/^#t=/.test(location.hash || '')) openWelcome();
     readTeachHash();

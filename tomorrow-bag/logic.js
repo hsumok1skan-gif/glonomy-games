@@ -149,11 +149,15 @@ var Logic = (function () {
     var p = String(k).split('-');
     return ((+p[0]) * 7 + (+p[1]) * 31 + (+p[2]) * 5) % 12;
   }
-  // 그 달(YYYY-MM)에 가방을 다 챙긴 날 수 = 가방 달력의 스티커 수
+  // R-92 스티커로 세는 날: 다 챙겼고 어른 확인을 기다리는 중(pending)이 아닌 기록 줄
+  function stickerDay(h) {
+    return !!h && h.total > 0 && h.done === h.total && h.pending !== true;
+  }
+  // 그 달(YYYY-MM)에 가방을 다 챙긴 날 수 = 가방 달력의 스티커 수 (어른 확인 대기 날은 세지 않는다)
   function monthStickers(history, kidId, ym) {
     var seen = {};
     (history || []).forEach(function (h) {
-      if (h.kid === kidId && String(h.date).slice(0, 7) === ym && h.total > 0 && h.done === h.total) seen[h.date] = true;
+      if (h.kid === kidId && String(h.date).slice(0, 7) === ym && stickerDay(h)) seen[h.date] = true;
     });
     return Object.keys(seen).length;
   }
@@ -174,7 +178,7 @@ var Logic = (function () {
   function stickerBook(history, kidId) {
     var out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], seen = {};
     (history || []).forEach(function (h) {
-      if (h.kid !== kidId || !(h.total > 0 && h.done === h.total) || seen[h.date]) return;
+      if (h.kid !== kidId || !stickerDay(h) || seen[h.date]) return;   // R-92 어른 확인 대기 날은 세지 않는다
       seen[h.date] = true;
       out[validStk(h.stk) ? h.stk : stickerFor(h.date)]++;
     });
@@ -205,7 +209,7 @@ var Logic = (function () {
     var since = goal && /^\d{4}-\d{2}-\d{2}$/.test(goal.since) ? goal.since : '';
     var seen = {}, all = 0;
     (history || []).forEach(function (h) {
-      if (h.kid !== kidId || !(h.total > 0 && h.done === h.total) || seen[h.date]) return;
+      if (h.kid !== kidId || !stickerDay(h) || seen[h.date]) return;   // R-92 어른 확인 대기 날은 세지 않는다
       if (since && String(h.date) < since) return;
       seen[h.date] = true;
       all++;
@@ -218,7 +222,7 @@ var Logic = (function () {
   function streak(history, kidId, todayKey, holidays) {
     var full = {};
     (history || []).forEach(function (h) {
-      if (h.kid === kidId && h.total > 0 && h.done === h.total) full[h.date] = true;
+      if (h.kid === kidId && stickerDay(h)) full[h.date] = true;   // R-92 어른 확인 대기 날은 세지 않는다
     });
     var k = full[todayKey] ? todayKey : prevSchoolDay(todayKey, holidays), n = 0;
     while (full[k] && n < 1000) { n++; k = prevSchoolDay(k, holidays); }
@@ -1235,6 +1239,14 @@ var Logic = (function () {
     var hs7 = [{ kid: 'k', date: '2026-10-21', total: 2, done: 2, missed: [], stk: 7 }];
     eq('고른 스티커로 모음판', stickerBook(hs7, 'k')[7] + '|' + stickerBook(hs7, 'k')[5] + '|' + stickerOf(hs7, 'k', '2026-10-21'), '1|0|7');
     eq('틀린 stk 는 정해진 스티커로', stickerOf([{ kid: 'k', date: '2026-10-21', total: 2, done: 2, missed: [], stk: 12 }], 'k', '2026-10-21'), stickerFor('2026-10-21'));
+    // 5-0a2) R-92 아이가 챙기고 어른 확인을 기다리는 날(pending)은 모음판·달 스티커·약속 상·연속에서 빠진다
+    var hp = [{ kid: 'k', date: '2026-10-21', total: 2, done: 2, missed: [], stk: 7 }, { kid: 'k', date: '2026-10-22', total: 2, done: 2, missed: [], stk: 4, pending: true }];
+    var sbp = stickerBook(hp, 'k');
+    eq('확인 대기 날은 모음판에서 빠짐', sbp[7] + '|' + sbp[4] + '|' + sbp.reduce(function (a, b) { return a + b; }, 0), '1|0|1');
+    eq('확인 대기 날은 달 스티커에서 빠짐', monthStickers(hp, 'k', '2026-10'), 1);
+    eq('확인하면(pending false) 다시 셈', monthStickers([{ kid: 'k', date: '2026-10-22', total: 2, done: 2, missed: [], pending: false }], 'k', '2026-10'), 1);
+    var hpOk = hp.map(function (h) { var c = {}; for (var x in h) c[x] = h[x]; delete c.pending; return c; });
+    eq('확인 대기 날은 약속 상·연속에서 빠짐', goalProgress(hp, 'k', { n: 5, prize: '' }).all + '|' + streak(hp, 'k', '2026-10-22', []) + '|' + streak(hpOk, 'k', '2026-10-22', []), '1|1|2');
     // 5-0b) 약속 상: 5장 약속, 10/22 부터 → 10/23·11/2 두 장(다른 아이·덜 챙긴 날 뺌), 3장 남음, 40%
     var gp0 = goalProgress(hs.concat([{ kid: 'x', date: '2026-10-24', total: 3, done: 3 }]), 'k', { n: 5, prize: '공원', since: '2026-10-22' });
     eq('약속 상 진행', gp0.got + '|' + gp0.left + '|' + gp0.pct + '|' + gp0.done, '2|3|40|false');
@@ -1594,7 +1606,7 @@ var Logic = (function () {
     isSchoolDay: isSchoolDay, nextSchoolDay: nextSchoolDay, prevSchoolDay: prevSchoolDay, bagDate: bagDate,
     label: label, shortLabel: shortLabel, relLabel: relLabel, dayLabel: dayLabel, shortDay: shortDay, nameI: nameI,
     buildBag: buildBag, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
-    iconFor: iconFor, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,
+    iconFor: iconFor, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, stickerDay: stickerDay, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,
     missCounts: missCounts, upcoming: upcoming, buyText: buyText,setupSteps: setupSteps, gradeWeek: gradeWeek, parseWeekText: parseWeekText, defaultTimes: defaultTimes, periodTimes: periodTimes, checkTimes: checkTimes, lunchAfter: lunchAfter, MAX_P: MAX_P, shareText: shareText, doneText: doneText, teacherPack: teacherPack, teacherUnpack: teacherUnpack, mergeTeacher: mergeTeacher, familyPack: familyPack, familyUnpack: familyUnpack, mergeFamily: mergeFamily, remindIcs: remindIcs, selfTest: selfTest, findPack: findPack, norm: norm, splitQty: splitQty,
     GROUPS: GROUPS, GROUP_NAME: GROUP_NAME
   };

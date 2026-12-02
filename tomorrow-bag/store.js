@@ -193,6 +193,8 @@ var Store = (function () {
     // R-86 가방 기록의 고른 스티커(stk): 0~11 정수가 아니면 지운다
     if (Array.isArray(d.history)) d.history.forEach(function (h) {
       if (h && typeof h === 'object' && h.stk !== undefined && !validStk(h.stk)) delete h.stk;
+      // R-92 아이가 챙긴 날의 어른 확인 대기(pending): boolean 이 아니면 지운다
+      if (h && typeof h === 'object' && h.pending !== undefined && typeof h.pending !== 'boolean') delete h.pending;
     });
     return d;
   }
@@ -229,7 +231,11 @@ var Store = (function () {
         errs.push((i + 1) + '번째 가방 기록의 날짜나 개수가 맞지 않아요.');
       }
       // R-86 고른 스티커 번호(stk)는 0~11 정수일 때만 남긴다 (틀리면 지우고 날짜로 정한 스티커를 쓴다)
-      else if (h.stk !== undefined && !validStk(h.stk)) delete h.stk;
+      else {
+        if (h.stk !== undefined && !validStk(h.stk)) delete h.stk;
+        // R-92 어른 확인 대기(pending)는 true/false 일 때만 남긴다
+        if (h.pending !== undefined && typeof h.pending !== 'boolean') delete h.pending;
+      }
     });
     if (d.checks !== undefined && (typeof d.checks !== 'object' || Array.isArray(d.checks))) errs.push('챙긴 표시가 맞지 않아요.');
     if (d.skips !== undefined && (typeof d.skips !== 'object' || !d.skips || Array.isArray(d.skips))) errs.push('뺀 물건 표시가 맞지 않아요.');
