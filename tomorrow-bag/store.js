@@ -35,6 +35,7 @@ var Store = (function () {
       wear: ['체육복'],                                      // 입고 갈 것 (가방에 넣지 않고 전날 밤 꺼내 둔다. 가방 시트 '입고 가요' 쪽)
       stay: [],                                              // 늘 학교에 두는 물건 (알림장에 적히지 않으면 가방에 넣지 않는다)
       buy: [],                                               // 며칠 뒤 준비물에서 고른 살 것 (복사해 장 보러 간다)
+      places: {},                                            // R-95 물건마다 집 안 놓는 곳 { 'norm·소문자 이름': '거실 서랍' } (20자 이하)
       rules: DATA.RULES.map(function (r) { var o = { id: r.id, dow: r.dow, item: r.item, on: true }; if (r.kind) o.kind = r.kind; return o; }),
       notes: [],
       checks: {},
@@ -61,7 +62,8 @@ var Store = (function () {
         remindAt: '',                                        // 달력 파일로 받은 밤 알림 시각 (받은 적 없으면 '')
         remindAsked: false,                                  // 다 챙김 창에서 밤 알림을 한 번 권했다
         installAsked: false,                                 // R-90 다 챙김 창에서 홈 화면에 앱 넣기를 한 번 권했다
-        firstBagSeen: false,                                 // 아이를 넣자마자 보여 준 처음 가방 카드를 닫았다
+        inviteAsked: false,                                  // R-96 첫 아이를 넣은 뒤 가족 링크(다른 보호자 폰에도 넣기)를 한 번 열었다
+        firstBagSeen: false,                                // 아이를 넣자마자 보여 준 처음 가방 카드를 닫았다
         coachSeen: false,                                    // 가방 시트에서 처음 한 칸을 눌러 봤다 (누르기 안내를 끈다)
         holdTipSeen: false,                                  // 처음 챙긴 뒤 길게 누르기 말풍선을 봤거나 직접 길게 눌러 봤다
         tourSeen: false                                      // 첫 가방 화면 4걸음 안내('예시로 둘러보기' 또는 '시작하기' 뒤)를 끝냈거나 건너뛰었다
@@ -109,6 +111,17 @@ var Store = (function () {
     d.stay = d.stay.filter(function (x) { return typeof x === 'string' && x.trim(); });
     if (!Array.isArray(d.buy)) d.buy = [];
     d.buy = d.buy.filter(function (x) { return typeof x === 'string' && x.trim(); });
+    // R-95 놓는 곳: 객체가 아니면 {}. 키는 norm·소문자 이름, 값은 norm 한 글(20자 넘으면 자른다). 빈 글·글 아닌 값은 버린다
+    var pl = d.places, pOut = {};
+    if (pl && typeof pl === 'object' && !Array.isArray(pl)) {
+      Object.keys(pl).forEach(function (k) {
+        var key = Logic.norm(k).toLowerCase(), v = pl[k];
+        if (!key || typeof v !== 'string') return;
+        v = Array.from(Logic.norm(v)).slice(0, 20).join('');
+        if (v) pOut[key] = v;
+      });
+    }
+    d.places = pOut;
     // 예전 판에 저장한 기본 과목 꾸러미에도 시간표 칸 색과 짧은 이름을 채운다
     // (짧은 이름은 이름을 바꾸지 않은 기본 꾸러미에만. 1~3글자 문자열이 아니면 지워 ui.js shortName 이 앞 3글자를 쓴다)
     d.packs.forEach(function (p) {
@@ -124,6 +137,7 @@ var Store = (function () {
     if (typeof d.settings.holdTipSeen !== 'boolean') d.settings.holdTipSeen = base.settings.holdTipSeen;
     if (typeof d.settings.tourSeen !== 'boolean') d.settings.tourSeen = base.settings.tourSeen;
     if (typeof d.settings.installAsked !== 'boolean') d.settings.installAsked = false;   // R-90
+    if (typeof d.settings.inviteAsked !== 'boolean') d.settings.inviteAsked = false;     // R-96
     if (!Array.isArray(d.settings.holidays)) d.settings.holidays = [];
     // 약속 상: n 은 0~60 정수, prize 는 앞뒤 빈칸을 뺀 20자 이하 글, since 는 YYYY-MM-DD 일 때만 남긴다
     var go = d.settings.goal;

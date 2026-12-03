@@ -244,6 +244,40 @@ var UI = (function () {
       '<g class="spark" fill="var(--gold)"><path d="M40 52 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4z"/><path d="M178 40 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z"/><path d="M182 160 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z"/></g>' +
       '</svg>';
   }
+  // 가방 그림 뒤 장면 (R-94): 지금 시각으로 밤·아침·낮을 정한다 (보는 날짜가 아니라 이 기기의 지금 시각)
+  function sceneTime() {
+    var hr = new Date().getHours();
+    return (hr >= 18 || hr < 5) ? 'night' : (hr >= 5 && hr <= 11) ? 'morning' : 'day';
+  }
+  function cloudPath(x, y, s) {
+    // 구름 하나: 아래가 평평한 둥근 덩어리 (x,y 는 왼쪽 아래, s 는 크기 비)
+    function p(n) { return (n * s).toFixed(1); }
+    return '<path class="cloud" d="M' + x + ' ' + y + ' h' + p(46) + ' a' + p(10) + ' ' + p(10) + ' 0 0 0 ' + p(-6) + ' ' + p(-18) +
+      ' a' + p(14) + ' ' + p(14) + ' 0 0 0 ' + p(-22) + ' ' + p(-8) + ' a' + p(11) + ' ' + p(11) + ' 0 0 0 ' + p(-18) + ' ' + p(10) +
+      ' a' + p(8) + ' ' + p(8) + ' 0 0 0 0 ' + p(16) + 'z"/>';
+  }
+  // 그림만 있는 꾸밈이라 aria-hidden. 색은 :root·body.dark 변수만 쓴다(style.css .scene)
+  function sceneArt(time) {
+    var h = '<svg class="scene" aria-hidden="true" focusable="false" viewBox="0 0 360 220" preserveAspectRatio="xMidYMid meet" data-time="' + time + '">';
+    if (time === 'night') {
+      h += '<path class="moon" d="M58 22 a24 24 0 1 0 22 34 a19 19 0 1 1 -22 -34z"/>';
+      var stars = [[26, 96, 1], [110, 22, 0.8], [250, 30, 1.1], [318, 70, 0.9], [300, 150, 0.7], [44, 170, 0.8], [338, 24, 0.6]];
+      stars.forEach(function (s, i) {
+        var r = (4 * s[2]).toFixed(1), q = (1.4 * s[2]).toFixed(1);
+        h += '<path class="star" style="animation-delay:' + (i * 0.37).toFixed(2) + 's" d="M' + s[0] + ' ' + (s[1] - r) +
+          ' L' + (s[0] + +q) + ' ' + (s[1] - q) + ' L' + (s[0] + +r) + ' ' + s[1] + ' L' + (s[0] + +q) + ' ' + (s[1] + +q) +
+          ' L' + s[0] + ' ' + (s[1] + +r) + ' L' + (s[0] - q) + ' ' + (s[1] + +q) + ' L' + (s[0] - r) + ' ' + s[1] +
+          ' L' + (s[0] - q) + ' ' + (s[1] - q) + 'Z"/>';
+      });
+    } else if (time === 'morning') {
+      h += '<g class="sun"><circle cx="306" cy="46" r="20"/>' +
+        '<path class="ray" d="M306 14 v-8 M306 78 v8 M274 46 h-8 M338 46 h8 M283 23 l-6 -6 M329 69 l6 6 M329 23 l6 -6 M283 69 l-6 6"/></g>';
+      h += cloudPath(18, 58, 1) + cloudPath(250, 120, 0.8) + cloudPath(40, 170, 0.7);
+    } else {
+      h += cloudPath(20, 50, 0.9) + cloudPath(270, 74, 0.75);
+    }
+    return h + '</svg>';
+  }
   function setArt(art, pr) {
     art.setAttribute('class', 'bag-art s' + stageOf(pr));
     art.setAttribute('aria-label', artLabel(pr));
@@ -385,7 +419,11 @@ var UI = (function () {
   function dDay(k, todayKey) { return Math.round((Logic.fromKey(k) - Logic.fromKey(todayKey)) / 86400000); }
 
   // 처음 설정 3단계 카드: 날짜 카드 자리를 대신해 머리에 그 날짜를 보인다. 셋을 다 끝내거나(app.js renderAll 이 setupDone 을 저장) 건너뛰면(setup-skip) 그리지 않는다
-  function setupCard(S, kid, k) {
+  // R-96 첫 아이를 넣자마자 다른 보호자 초대: submitKid 가 V.invite 에 그 아이 id 를 둔다. 가족 링크를 한 번 열면(inviteAsked) 다시 그리지 않는다
+  function inviteOn(S, V, kid) {
+    return !!(kid && !kid.sample && V && V.invite === kid.id && !V.kidMode && S.settings.inviteAsked === false);
+  }
+  function setupCard(S, kid, k, V) {
     if (S.settings.setupDone) return '';
     var st = Logic.setupSteps(S, kid);
     if (!st || st.all) return '';
@@ -402,21 +440,27 @@ var UI = (function () {
         '<b style="flex:1">' + esc(r.title) + '</b>' +
         (r.s.done ? '<span class="tiny">끝</span>' : '<button class="btn small" type="button" data-act="' + r.act + '"' + r.extra + '>' + esc(r.label) + '</button>') + '</div>';
     });
+    // 카드 맨 아래: 다른 보호자 폰에도 같은 시간표를 넣는 가족 링크 (R-96)
+    if (inviteOn(S, V, kid)) h += '<div class="invite-row" id="invite-row"><span class="tiny">함께 챙기는 보호자 폰에도 같은 시간표를 넣어요</span>' +
+      '<button class="btn small wide invite-btn" type="button" data-act="family-link" data-id="' + kid.id + '">다른 보호자 폰에도 넣기</button></div>';
     return h + '</div>';
   }
 
   // 처음 가방 카드: 기본 시간표로 아이를 넣자마자 그 시간표가 만든 가방을 알려 준다 (app.js submitKid 가 V.firstBag 을 둔다)
-  function firstBagCard(bag) {
+  function firstBagCard(bag, S, V, kid) {
     var cnt = groupCounts(bag, []);
     var parts = [];
     PAGE_G.forEach(function (g) { if (cnt[g]) parts.push(PAGE_NAME[g] + ' ' + cnt[g].t); });
+    // R-96 첫 아이를 넣자마자 다른 보호자 폰에도 넣기 (가족 링크)
+    var invite = inviteOn(S, V, kid) ? '<div class="invite-row" id="invite-row"><span class="tiny">함께 챙기는 보호자 폰에도 같은 가방이 생겨요</span>' +
+      '<button class="btn small wide invite-btn" type="button" data-act="family-link" data-id="' + kid.id + '">다른 보호자 폰에도 넣기</button></div>' : '';
     return '<div class="card first-bag no-print" id="first-bag">' +
       '<h3>' + esc(Logic.dayLabel(bag.date)) + ' 가방이 만들어졌어요</h3>' +
       '<p class="fb-count">' + esc(parts.join(' · ') || '챙길 물건 0') + '</p>' +
       '<p class="tiny">시간표의 수업마다 챙길 물건을 모았어요. 다른 날도 시간표만 맞으면 저절로 바뀌어요.</p>' +
       '<div class="row wrap"><button class="btn small" type="button" data-act="stay-textbooks">교과서는 학교에 둬요</button>' +
       '<button class="btn small" type="button" data-act="first-bag-week">시간표 고치기</button>' +
-      '<button class="btn small main" type="button" data-act="first-bag-ok">알겠어요</button></div></div>';
+      '<button class="btn small main" type="button" data-act="first-bag-ok">알겠어요</button></div>' + invite + '</div>';
   }
 
   var DAY_TAG = ' <span class="day-tag">이날</span>';   // 시간표와 다른 칸의 표 (색만으로 알리지 않게 글자로)
@@ -441,7 +485,7 @@ var UI = (function () {
     }
 
     // 아이를 막 넣었으면 처음 가방 카드, 아니면 처음 설정 카드가 날짜 카드 자리를 대신한다
-    var setup = (V.firstBag && !S.settings.firstBagSeen && bag.school) ? firstBagCard(bag) : setupCard(S, kid, k);
+    var setup = (V.firstBag && !S.settings.firstBagSeen && bag.school) ? firstBagCard(bag, S, V, kid) : setupCard(S, kid, k, V);
     // 이날만 바꾸기: 아래 줄 옆 세로 버튼 대신 날짜 카드 안 연필 아이콘 버튼 (학교 가는 날만)
     var editBtn = bag.school ? '<button class="icon-btn day-edit-btn no-print" type="button" data-act="edit-open" aria-label="이날만 바꾸기">' + EDIT_IC + '</button>' : '';
     h += setup || ('<div class="card date-card" data-swipe="day">' +
@@ -472,7 +516,8 @@ var UI = (function () {
     }
 
     var ml = morningLeft(S, kid, bag);
-    h += '<div class="bag-stage" id="bag-ring">' + bagArt(pr, checkedPics(S, kid, bag)) + '</div>';
+    var time = sceneTime();
+    h += '<div class="bag-stage" id="bag-ring" data-time="' + time + '">' + bagArt(pr, checkedPics(S, kid, bag)) + '</div>';
     h += '<p class="bag-count" id="bag-count" aria-live="polite">' + countText(pr, ml.length) + '</p>';
 
     // 그날 수업 한 줄 · 방과후 한 줄 (이 두 줄만. 입고·빨래·아침은 아래 #extra-line 한 줄로 합친다)
@@ -543,7 +588,17 @@ var UI = (function () {
     h += '<div class="bag-btns no-print">' +
       '<button class="btn main big" type="button" data-act="bag-open"' + (bag.items.length ? '' : ' disabled') + '>가방 챙기기</button>' +
       '<button class="btn" type="button" data-act="note-new">+ 알림장</button></div>';
+    // 장면은 다시 만들지 않는다: 같은 때(밤·아침·낮)의 장면이 이미 있으면 그 요소를 떼어 두었다가 새 .bag-stage 의 bag-art 뒤에 다시 붙인다
+    // (날짜 카드로 다른 날을 봐도 별 반짝임이 처음부터 다시 돌지 않는다. updateBag 은 .bag-art 만 고치므로 장면을 건드리지 않는다)
+    var oldScene = root.querySelector('.bag-stage > .scene');
+    if (oldScene && oldScene.getAttribute('data-time') === time) oldScene.parentNode.removeChild(oldScene);
+    else oldScene = null;
     root.innerHTML = h;
+    var stage = $('bag-ring');
+    if (stage) {
+      if (oldScene) stage.appendChild(oldScene);
+      else stage.insertAdjacentHTML('beforeend', sceneArt(time));
+    }
     renderPrint(kid, bag);
   }
 
@@ -589,11 +644,14 @@ var UI = (function () {
   function idxAttr(i) { return typeof i === 'number' ? ' style="--i:' + Math.min(i, 11) + '"' : ''; }
   // isNew: 어제 가방에 없던 물건이면 칸 왼쪽 위에 '새로'. data-g: 쪽마다 그림 바탕 색(style.css)
   // 수량이 2 이상이면 이름 옆에 '×n' (R-80: '휴지 심'·'휴지 심 2개' 를 한 칸으로 합치고 가장 큰 수를 보인다)
-  function cellHTML(it, on, isNew, i) {
+  // place: R-95 아이가 챙겨요일 때만 넘어오는 집 안 놓는 곳 (있으면 이름 아래 작은 줄 + 읽기 이름에 붙인다)
+  function cellHTML(it, on, isNew, i, place) {
     var q = it.qty > 1 ? it.qty : 0;
-    return '<button class="check' + (on ? ' done' : '') + '"' + idxAttr(i) + ' type="button" data-act="check" data-g="' + pageGroup(it) + '" data-name="' + esc(it.name) + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + (q ? ' ' + q + '개' : '') + (it.wear ? ', 입고 갈 것 (꺼내 두기)' : '') + (isNew ? ', 어제 없던 물건' : '') + '">' +
+    return '<button class="check' + (on ? ' done' : '') + '"' + idxAttr(i) + ' type="button" data-act="check" data-g="' + pageGroup(it) + '" data-name="' + esc(it.name) + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + (q ? ' ' + q + '개' : '') + (it.wear ? ', 입고 갈 것 (꺼내 두기)' : '') + (isNew ? ', 어제 없던 물건' : '') + (place ? ', 놓는 곳 ' + esc(place) : '') + '">' +
       (isNew ? '<span class="new-tag" aria-hidden="true">새로</span>' : '') +
-      '<span class="it-ic">' + pic(it.name) + '</span><span class="nm">' + esc(it.name) + (q ? ' <span class="qty" aria-hidden="true">×' + q + '</span>' : '') + '</span><span class="box" aria-hidden="true">✓</span></button>';
+      '<span class="it-ic">' + pic(it.name) + '</span><span class="nm">' + esc(it.name) + (q ? ' <span class="qty" aria-hidden="true">×' + q + '</span>' : '') + '</span>' +
+      (place ? '<span class="place" aria-hidden="true">📍 ' + esc(place) + '</span>' : '') +
+      '<span class="box" aria-hidden="true">✓</span></button>';
   }
   // '꺼낼 것' 칸: 눌러 꺼냈다고 표시만 한다 (챙김 수에 넣지 않는다)
   function outCellHTML(name, on, i) {
@@ -685,7 +743,7 @@ var UI = (function () {
     var html = pages.map(function (p) {
       return { g: p.g, html: '<div class="grid' + (V.kidMode ? ' c3' : '') + '">' + p.rows.map(function (r, j) {
         var name = r.it.name;
-        return p.g === 'out' ? outCellHTML(name, outDone.indexOf(name) >= 0, j) : cellHTML(r.it, done.indexOf(name) >= 0, diff.add.indexOf(name) >= 0, j);
+        return p.g === 'out' ? outCellHTML(name, outDone.indexOf(name) >= 0, j) : cellHTML(r.it, done.indexOf(name) >= 0, diff.add.indexOf(name) >= 0, j, V.kidMode ? Logic.placeOf(S, name) : '');
       }).join('') + (p.add ? addCellHTML(p.rows.length) : '') + '</div>' };
     });
     if (!html.length) html = [{ g: '', html: miniEmpty('bag', '챙길 물건이 없어요',{ act: 'note-new', label: '+ 알림장' }) }];
@@ -914,16 +972,32 @@ var UI = (function () {
   }
 
   // 길게 누르면: 왜 필요한지 + '내일은 빼기' · '아침에 넣기'/'밤에 넣기' · '늘 학교에 둬요' (아이가 챙겨요일 때는 이유만)
-  function showBubble(btn, it, word, kidMode) {
+  // R-95 place: 그 물건의 집 안 놓는 곳 (있으면 '📍 거실 서랍' 한 줄, 아이가 챙겨요에서도 보인다. '놓는 곳' 버튼은 어른만)
+  function showBubble(btn, it, word, kidMode, place) {
     var b = $('bubble'), sheet = b.parentNode;
     b.innerHTML = '<b>' + esc(it.name) + '</b>' +
+      (place ? '<span class="bubble-place">📍 ' + esc(place) + '</span>' : '') +
       (kidMode ? '' : '<button class="btn small" type="button" data-act="skip-item" data-name="' + esc(it.name) + '">' + word + '은 빼기</button>' +
         '<button class="btn small" type="button" data-act="morning-toggle" data-name="' + esc(it.name) + '">' + (it.morning ? '밤에 넣기' : '아침에 넣기') + '</button>' +
         '<button class="btn small" type="button" data-act="wear-toggle" data-name="' + esc(it.name) + '">' + (it.wear ? '가방에 넣어요' : '입고 가요') + '</button>' +
-        '<button class="btn small" type="button" data-act="stay-toggle" data-name="' + esc(it.name) + '">' + (it.stay ? '학교에 두지 않아요' : '늘 학교에 둬요') + '</button>') +
+        '<button class="btn small" type="button" data-act="stay-toggle" data-name="' + esc(it.name) + '">' + (it.stay ? '학교에 두지 않아요' : '늘 학교에 둬요') + '</button>' +
+        '<button class="btn small" type="button" data-act="place-edit" data-name="' + esc(it.name) + '">놓는 곳</button>') +
       '<span class="tiny">' + esc(it.sources.join(' · ')) + '</span>';
     b.hidden = false;
     placeBubble(b, sheet, btn);
+  }
+  // R-95 말풍선 안에서 놓는 곳 쓰기: input#place-input(20자) + 저장 (비우고 저장하면 지운다)
+  function showPlaceEdit(name, place) {
+    var b = $('bubble');
+    if (!b || b.hidden) return false;
+    b.innerHTML = '<b>' + esc(name) + '</b>' +
+      '<label class="bubble-place-edit"><span>집에서 어디에 둬요?</span>' +
+      '<input id="place-input" type="text" maxlength="20" autocomplete="off" placeholder="예: 거실 서랍" value="' + esc(place || '') + '"></label>' +
+      '<button class="btn small" type="button" data-act="place-save" data-name="' + esc(name) + '">저장</button>' +
+      '<span class="tiny">비우고 저장하면 지워요</span>';
+    var inp = $('place-input');
+    try { inp.focus(); inp.select(); } catch (e) { /* 초점을 못 줘도 쓸 수 있다 */ }
+    return true;
   }
   // 말풍선을 칸 아래에 (자리가 없으면 위에)
   function placeBubble(b, sheet, btn) {
@@ -2197,7 +2271,7 @@ var UI = (function () {
     $: $, esc: esc, setTabBadge: setTabBadge, packPic: packPic, packPicId: packPicId, renderPackPics: renderPackPics, MINI_PICS: MINI_PICS,transit: transit, show: show, openSheet: openSheet, closeSheet: closeSheet, openSheets: openSheets, isOpen: isOpen,
     toast: toast, hideToast: hideToast, fieldErr: fieldErr, clearErr: clearErr, flash: flash,
     setPage: setPage, welcomeDemo: welcomeDemo, renderKids: renderKids, renderKidAvatars: renderKidAvatars, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, showBagAdd: showBagAdd, pageOfCell: pageOfCell, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
-    fly: fly, stamp: stamp, showBubble: showBubble, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, stickSticker: stickSticker, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
+    fly: fly, stamp: stamp, showBubble: showBubble, showPlaceEdit: showPlaceEdit, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, stickSticker: stickSticker, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
     renderWeek: renderWeek, renderDay: renderDay, renderEdit: renderEdit, setEditOff: setEditOff, renderCellSheet: renderCellSheet, renderCopyRow: renderCopyRow, renderKidAfter: renderKidAfter, renderKidNote: renderKidNote, renderTplPreview: renderTplPreview, renderTplPick: renderTplPick, tplPreviewWeek: tplPreviewWeek, shortName: shortName,
     renderPacks: renderPacks, renderPackItems: renderPackItems, renderDaily: renderDaily, renderNoteItems: renderNoteItems, renderSupplies: renderSupplies,
     renderEvents: renderEvents, renderMore: renderMore, renderLook: renderLook, renderTimes: renderTimes, renderKidsSheet: renderKidsSheet, renderGuards: renderGuards, renderDays: renderDays,

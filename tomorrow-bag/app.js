@@ -15,6 +15,7 @@
     times: null, help: null,                               // 교시 시간 시트, 도움말 (쪽 번호와 찍어 둔 화면)
     family: null,                                          // 가족 링크 시트 { name, link }
     firstBag: false,                                       // 기본 시간표로 아이를 막 넣었다 → 가방 화면에 처음 가방 카드
+    invite: null,                                          // R-96 처음 넣은 내 아이 id → 처음 가방 카드·처음 설정 카드 맨 아래에 '다른 보호자 폰에도 넣기'
     tour: null,                                            // 첫 둘러보기 걸음 (0~3, 안 하는 중이면 null)
     dscope: null                                           // 매일 · 요일 시트에서 고르는 목록: null 모든 아이 공용, 아이 id 면 그 아이 목록
   };
@@ -511,6 +512,12 @@
     }
     S.cur = k.id;
     V.offset = 0;
+    // R-96 새 아이가 이 폰의 유일한 내 아이(예시 빼고)이고 아직 가족 링크를 열어 본 적 없으면,
+    // filled 든 아니든(go('bag')·go('week') 두 갈래 모두) 알림 대신 처음 가방 카드·#setup-steps 카드 맨 아래에 초대 버튼을 그린다
+    if (!V.kidEdit) {
+      var own = S.kids.filter(function (x) { return !x.sample; });
+      V.invite = (own.length === 1 && own[0].id === k.id && S.settings.inviteAsked === false) ? k.id : null;
+    }
     save();
     UI.closeSheet('sheet-kid');
     renderAll();
@@ -961,14 +968,41 @@
     if (!names.length) return UI.toast('더 둘 교과서가 없어요');
     changeStay(function () { S.stay = S.stay.concat(names); }, '교과서 ' + names.length + '가지를 늘 학교에 둬요');
   }
+  // R-95 물건마다 집 안 놓는 곳 (S.places, 키는 norm·소문자 이름, 값 20자 이하)
+  function placeOf(name) { return Logic.placeOf(S, name); }
+  // 읽어 줄 때 '은'/'는' (마지막 글자에 받침이 있으면 '은', 한글이 아니면 '는')
+  function topicJosa(name) {
+    var c = String(name || '').trim().slice(-1).charCodeAt(0);
+    return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? '은' : '는';
+  }
+  function placeEdit(name) {
+    if (!curKid() || V.kidMode || !name) return;
+    UI.showPlaceEdit(name, placeOf(name));
+  }
+  function placeSave(name) {
+    if (!curKid() || V.kidMode || !name) return;
+    var inp = $('place-input');
+    if (!inp) return;
+    if (!S.places || typeof S.places !== 'object' || Array.isArray(S.places)) S.places = {};
+    var key = Logic.norm(name).toLowerCase();
+    var v = Array.from(Logic.norm(inp.value)).slice(0, 20).join('');
+    var had = !!S.places[key];
+    rememberUndo();
+    if (v) S.places[key] = v; else delete S.places[key];
+    save();
+    UI.hideBubble();   // 칸의 📍 줄은 아이가 챙겨요에서만 그리므로 지금 칸을 다시 그릴 필요는 없다
+    UI.toast(v ? name + topicJosa(name) + ' ' + v + '에 둬요' : (had ? name + '의 놓는 곳을 지웠어요' : '놓는 곳을 비워 두었어요'), !!(v || had));
+  }
   function showWhy(btn) {
     var kid = curKid();
     if (!kid || !btn) return;
     var k = bagKey(), name = btn.getAttribute('data-name');
     var it = Logic.buildBag(S, kid, k).items.filter(function (x) { return x.name === name; })[0];
     if (!it) return;
-    UI.showBubble(btn, it, relWord(k), V.kidMode);
+    var where = placeOf(it.name);
+    UI.showBubble(btn, it, relWord(k), V.kidMode, where);
     if (!V.kidMode) seeHoldTip();   // 직접 길게 눌러 봤으면 알려 줄 필요가 없다
+    else if (where) speak(it.name + topicJosa(it.name) + ' ' + where + '에 있어요');   // R-95 '리코더는 거실 서랍에 있어요' — 아이가 혼자 찾아 꺼내게
   }
   function toggleKidMode() {
     // 켜기는 한 번 누르기, 끄기는 어른이 길게 누르기 (아이 혼자서는 다른 설정을 바꿀 수 없게)
@@ -1934,6 +1968,11 @@
     var after = 0;
     for (var d = 1; d <= 5; d++) after += f.week[d].after.length;
     V.family = { name: k.name, link: link };
+    // R-96 가족 링크를 한 번 열면 처음 가방 카드·처음 설정 카드의 초대 버튼을 다시 그리지 않는다
+    if (S.settings.inviteAsked !== true) { S.settings.inviteAsked = true; save(); }
+    V.invite = null;
+    var ir = $('invite-row');
+    if (ir) ir.parentNode.removeChild(ir);
     UI.renderFamily({ name: f.name, grade: f.grade, periods: f.periods, after: after, packs: f.packs.length, notes: f.notes.length, link: link, qr: qr });
     openSheet('sheet-family');
     // 화면에 글을 두지 않고 알림으로만 (선생님 링크와 같다)
@@ -2331,6 +2370,8 @@
     'tpl-cell': tplCell,
     'tpl-set': tplSet,
     'stay-toggle': function (b) { stayToggle(b.getAttribute('data-name')); },
+    'place-edit': function (b) { placeEdit(b.getAttribute('data-name')); },
+    'place-save': function (b) { placeSave(b.getAttribute('data-name')); },
     'stay-textbooks': stayTextbooks,
     'stay-del': function (b) {
       var i = +b.getAttribute('data-i');
@@ -2565,7 +2606,7 @@
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
     'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-after': 'after', 'form-event': 'kid',
-    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid',
+    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid',
     'teach-add': 'teach', 'teach-item-del': 'teach', 'form-teacher': 'teach', 'teach-share': 'teach', 'teach-copy': 'teach', 'teach-edit': 'teach', 'family-share': 'family', 'family-copy': 'family',
     'times-default': 'times', 'form-times': 'times', 'help-step': 'help', 'kid-after-pack': 'kidAfter', 'kid-after-day': 'kidAfter', 'kid-after-who': 'kidAfter',
     'kid-next': 'kidAfter', 'kid-back': 'kidAfter', 'kid-skip': 'kidAfter', 'kid-after-add': 'kidAfter', 'kid-after-remove': 'kidAfter',
@@ -2826,6 +2867,10 @@
     } else if (e.key === 'Enter' && e.target && e.target.id === 'goal-prize') {
       e.preventDefault();   // 약속 상: 엔터로도 저장
       goalSave();
+    } else if (e.key === 'Enter' && e.target && e.target.id === 'place-input') {
+      e.preventDefault();   // R-95 놓는 곳: 엔터로도 저장
+      var ps = document.querySelector('#bubble [data-act="place-save"]');
+      if (ps && ready('place-save')) placeSave(ps.getAttribute('data-name'));
     } else if (e.key === 'Enter' && e.target && e.target.id === 'bag-add') {
       e.preventDefault();   // 가방 시트 물건 넣기: 엔터로도 넣는다
       if (ready('bag-add-go')) bagAdd();

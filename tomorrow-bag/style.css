@@ -192,8 +192,19 @@ body.reduce .slide-in-l, body.reduce .slide-in-r { animation: none; }
 .date-card .mid { flex: 1; text-align: center; min-width: 0; }
 .date-card .rel { display: inline-block; font-size: var(--t-1); font-weight: 700; color: var(--accent); background: var(--soft); padding: 1px 10px; border-radius: 999px; }
 .date-card .big { font-size: var(--t-4); font-weight: 800; }
-.bag-stage { flex: 1; min-height: 120px; display: flex; align-items: center; justify-content: center; }
-.bag-stage .bag-art { height: 100%; max-height: 280px; width: auto; max-width: 100%; }
+.bag-stage { flex: 1; min-height: 120px; display: flex; align-items: center; justify-content: center; position: relative; }
+.bag-stage .bag-art { height: 100%; max-height: 280px; width: auto; max-width: 100%; position: relative; z-index: 1; }
+/* 가방 그림 뒤 장면 (R-94): 지금 시각이 밤이면 달·별, 아침이면 해·구름, 낮이면 구름. 색은 :root·body.dark 변수만 */
+.scene { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; }
+.scene .moon { fill: var(--gold); opacity: 0.85; }
+.scene .star { fill: var(--gold); transform-box: fill-box; transform-origin: 50% 50%; animation: starTwinkle 2.4s ease-in-out infinite; }
+.scene .sun circle { fill: var(--gold); opacity: 0.8; }
+.scene .sun .ray { fill: none; stroke: var(--gold); stroke-width: 3; stroke-linecap: round; opacity: 0.7; }
+.scene .cloud { fill: var(--surface); stroke: var(--line); stroke-width: 2; }
+body.dark .scene .cloud { fill: var(--line); stroke: var(--muted); opacity: 0.6; }
+@keyframes starTwinkle { 0%, 100% { opacity: 0.35; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.1); } }
+body.reduce .scene .star { animation: none; opacity: 0.8; }
+@media print { .scene { display: none; } }
 .bag-count { flex: none; text-align: center; font-size: var(--t-4); font-weight: 800; margin: 0; }
 .strip { flex: none; display: flex; align-items: center; gap: 6px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; min-height: 40px; }
 .strip::-webkit-scrollbar { display: none; }
@@ -338,6 +349,8 @@ body.reduce .check.coach { animation: none; box-shadow: 0 0 0 3px var(--accent);
 .bag-add-row .row input { flex: 1; min-width: 0; }
 .check .new-tag { position: absolute; top: 4px; left: 4px; z-index: 1; padding: 0 5px; border-radius: 999px; font-size: var(--t-1); font-weight: 800; line-height: 1.5; color: var(--on-accent); background: var(--accent); }
 .bag-sheet.kid .check .nm { font-size: var(--t-3); }
+/* R-95 아이가 챙겨요 칸의 집 안 놓는 곳 (이름 아래 한 줄) */
+.check .place { font-size: var(--t-1); font-weight: 600; line-height: 1.2; color: var(--muted); max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .bag-sheet.kid .check .box { width: 34px; height: 34px; font-size: var(--t-3); }
 .bag-sheet.kid .check.pop .box { animation: stamp 0.45s cubic-bezier(.3, 1.6, .5, 1); }
 
@@ -388,6 +401,9 @@ body.reduce .mouth, body.reduce .bag-lid { animation: none !important; }
 .bubble b { font-size: var(--t-3); }
 .bubble .tiny { color: var(--bg); opacity: 0.85; flex: 1 1 100%; }
 .bubble .btn { color: var(--ink); }
+.bubble .bubble-place { flex: 1 1 100%; font-weight: 700; }
+.bubble .bubble-place-edit { flex: 1 1 100%; display: flex; flex-direction: column; gap: 4px; }
+.bubble #place-input { min-height: 44px; padding: 8px 10px; border-radius: 10px; border: 0; font: inherit; color: var(--ink); background: var(--bg); }
 
 /* 다 챙겼을 때 */
 .done-card { text-align: center; }
@@ -656,6 +672,9 @@ body.reduce .goal-fill { transition: none; }
 .first-bag h3 { margin: 0 0 4px; font-size: var(--t-4); }
 .first-bag .fb-count { margin: 0 0 4px; font-weight: 800; color: var(--accent); font-size: var(--t-3); }
 .first-bag .row { justify-content: flex-end; margin-top: 8px; }
+/* R-96 처음 가방 카드·처음 설정 카드 맨 아래: 다른 보호자 폰에도 넣기 */
+.invite-row { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); word-break: keep-all; }
+.invite-row .invite-btn { min-height: 44px; }
 
 /* 빈 화면 */
 .empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px 12px; }

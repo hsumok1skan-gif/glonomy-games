@@ -1131,6 +1131,14 @@ var Logic = (function () {
     ].join('\r\n') + '\r\n';
   }
 
+  // R-95 물건의 집 안 놓는 곳 (S.places 키는 norm·소문자 이름). 없으면 ''
+  function placeOf(S, name) {
+    var pl = S && S.places;
+    if (!pl || typeof pl !== 'object' || Array.isArray(pl)) return '';
+    var v = pl[norm(name).toLowerCase()];
+    return typeof v === 'string' ? v : '';
+  }
+
   // ---- 계산 점검: 기획서 `계산 예시` 와 같은 값을 내는지 ----
   function selfTest() {
     var res = [];
@@ -1588,6 +1596,11 @@ var Logic = (function () {
     eq('격주 ruleOn 앞 주·매주', ruleOn(bwS.rules[0], '2026-10-19') + '|' + ruleOn(bwS.rules[0], '2026-10-26') + '|' + ruleOn(bwS.rules[1], '2026-11-09'), 'true|false|true');
     var bwHome = function (k) { return homeItems(bwS, bwK, k).filter(function (h) { return h.name === '빈 물통'; }).length; };
     eq('격주 하교 때', bwHome('2026-11-02') + '|' + bwHome('2026-11-09'), '1|0');
+    // R-95 놓는 곳: 키는 norm·소문자라 띄어쓰기·대소문자가 달라도 같은 물건으로 찾는다
+    var plS = { places: { '리코더': '거실 서랍', 'usb 메모리': '책상 위' } };
+    eq('놓는 곳 띄어쓰기 무시', placeOf(plS, '  리코더 '), '거실 서랍');
+    eq('놓는 곳 대소문자·띄어쓰기 무시', placeOf(plS, 'USB  메모리'), '책상 위');
+    eq('놓는 곳 없으면 빈 글', placeOf(plS, '실내화 주머니') + '|' + placeOf({}, '리코더'), '|');
     if (typeof QR !== 'undefined') {
       // 10) QR 오류 정정: 1-M 'HELLO WORLD' 데이터 16글자의 오류 정정 10글자
       var hw = [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17];
@@ -1601,7 +1614,7 @@ var Logic = (function () {
   }
 
   return {
-    toKey: toKey, fromKey: fromKey, addDays: addDays, dow: dow, validKey: validKey,
+    toKey: toKey, fromKey: fromKey, addDays: addDays, dow: dow, validKey: validKey, placeOf: placeOf,
     holidayRange: holidayRange, holidayGroups: holidayGroups, spanDays: spanDays, HOLIDAY_MAX_DAYS: HOLIDAY_MAX_DAYS,
     isSchoolDay: isSchoolDay, nextSchoolDay: nextSchoolDay, prevSchoolDay: prevSchoolDay, bagDate: bagDate,
     label: label, shortLabel: shortLabel, relLabel: relLabel, dayLabel: dayLabel, shortDay: shortDay, nameI: nameI,
