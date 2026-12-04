@@ -152,8 +152,9 @@
       <div class="err" id="kid-err"></div>
       <div class="f" id="kid-avatars-lab">얼굴 <span class="tiny">(아이가 내 것을 알아봐요)</span></div>
       <div id="kid-avatars" class="ava-grid" role="group" aria-labelledby="kid-avatars-lab"></div>
-      <label class="f" for="kid-grade">학년</label>
-      <select id="kid-grade"><option value="1">1학년</option><option value="2">2학년</option><option value="3">3학년</option><option value="4">4학년</option><option value="5">5학년</option><option value="6">6학년</option></select>
+      <span class="f" id="kid-grades-lab" aria-hidden="true">학년</span>
+      <!-- R-99: 학년은 한 번 누르는 칩 6개 (ui.js renderKidGrades, app.js 'kid-grade') — 기기 고르기 창이 미리 보기를 가리지 않는다 -->
+      <div id="kid-grades" class="grade-chips" role="radiogroup" aria-label="학년"></div>
       <label class="tpl-row" id="kid-template-row" for="kid-template"><input id="kid-template" type="checkbox" checked><span>학년 기본 시간표로 채우기</span></label>
       <div id="kid-tpl-preview" class="tpl-preview" role="group" aria-hidden="true" style="display:none"></div>
       <div id="kid-tpl-pick" class="chips one-line" role="group" hidden></div>
@@ -263,6 +264,10 @@
     <div class="err" id="after-err"></div>
     <label class="f" for="after-who">데리러 갈 사람</label>
     <select id="after-who"></select>
+    <label class="check-row" for="after-break" style="display:flex;align-items:center;gap:8px;margin-top:12px;min-height:44px">
+      <input id="after-break" type="checkbox" style="width:22px;height:22px;margin:0">
+      <span>쉬는 날에도 가요 <span class="tiny">(방학·재량휴업일에도 이 방과후 가방을 챙겨요)</span></span>
+    </label>
     <div class="row" style="margin-top:16px">
       <button class="btn danger" type="button" id="after-del" data-act="after-del">지우기</button>
       <span class="spacer"></span>

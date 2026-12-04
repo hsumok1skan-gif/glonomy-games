@@ -172,6 +172,10 @@ var Store = (function () {
         if (!k.week[i]) k.week[i] = { p: [], after: [] };
         if (!Array.isArray(k.week[i].p)) k.week[i].p = [];
         if (!Array.isArray(k.week[i].after)) k.week[i].after = [];
+        // R-98 방학·쉬는 날에도 가는 방과후(onBreak): boolean 이 아니면 지운다
+        k.week[i].after.forEach(function (a) {
+          if (a && typeof a === 'object' && 'onBreak' in a && typeof a.onBreak !== 'boolean') delete a.onBreak;
+        });
         while (k.week[i].p.length < k.periods) k.week[i].p.push(null);
       }
       // 아이마다 따로 둔 매일·요일 목록: 배열이면 틀린 칸만 거르고, 배열이 아니면(없으면) 지우지 않고 그대로 둔다 → 공용을 쓴다

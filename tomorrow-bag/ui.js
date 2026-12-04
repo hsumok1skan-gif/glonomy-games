@@ -37,6 +37,7 @@ var UI = (function () {
   // R-93 시트를 열면 브라우저 기록을 한 칸 남긴다: 휴대폰 뒤로가기가 앱을 떠나지 않고 맨 위 시트만 닫는다 (app.js onPop)
   function openSheet(id) {
     transit($(id), true);
+    fadeSoon($(id));   // R-97 시트 안 한 줄 칩(.chips.one-line 등)은 열린 뒤에야 넓이가 생긴다
     try {
       var st = history.state;
       if (!(st && st.sheet === id)) history.pushState({ sheet: id }, '');   // 같은 시트가 이미 맨 위면 다시 넣지 않는다
@@ -45,6 +46,42 @@ var UI = (function () {
   function closeSheet(id) { transit($(id), false); }
   function openSheets() { return document.querySelectorAll('.dim.on'); }
   function isOpen(id) { var el = $(id); return !!el && el.classList.contains('on'); }
+
+  // ---- R-97 옆으로 넘치는 줄 끝 흐림: 더 밀 수 있는 쪽 끝을 흐리게 (style.css .fade-l · .fade-r) ----
+  // 넘치지 않으면 둘 다 뗀다. 오른쪽에 남은 것이 있으면 fade-r, 이미 왼쪽으로 밀었으면 fade-l
+  var FADE_SEL = '.strip, #kids, #bs-band, #bs-kids, .chips.one-line';
+  function stripFade(el) {
+    if (!el || !el.classList) return;
+    var over = el.scrollWidth > el.clientWidth + 1;
+    var left = over && el.scrollLeft > 0;
+    var right = over && el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    el.classList.toggle('fade-l', left);
+    el.classList.toggle('fade-r', right);
+  }
+  // el 에 scroll 이벤트를 한 번만 걸고 바로 한 번 잰다
+  function bindFade(el) {
+    if (!el) return;
+    if (!el._fadeOn) {
+      el._fadeOn = true;
+      el.addEventListener('scroll', function () { stripFade(el); }, { passive: true });
+    }
+    stripFade(el);
+  }
+  // root 안(root 자신 포함)의 넘칠 수 있는 줄 모두
+  function fadeIn(root) {
+    if (!root || !root.querySelectorAll) return;
+    if (root.matches && root.matches(FADE_SEL)) bindFade(root);
+    Array.prototype.forEach.call(root.querySelectorAll(FADE_SEL), bindFade);
+  }
+  // 그린 바로 뒤와 한 박자 뒤(시트 열림·글꼴 적용 뒤 넓이가 바뀜)에 다시 잰다
+  function fadeSoon(root) {
+    fadeIn(root);
+    var again = function () { fadeIn(root); };
+    if (window.requestAnimationFrame) window.requestAnimationFrame(again);   // window 에 붙여 불러야 한다(떼어 부르면 Illegal invocation)
+    else setTimeout(again, 16);
+  }
+  // 화면 크기가 바뀌면(가로로 돌림 등) 화면의 줄을 모두 다시 잰다
+  window.addEventListener('resize', function () { fadeIn(document.body); });
 
   // ---- 알림 ----
   var toastTimer = null;
@@ -380,6 +417,7 @@ var UI = (function () {
     });
     h += '<button class="chip add" type="button" data-act="kid-new" aria-label="아이 넣기">+</button>';
     $('kids').innerHTML = h;
+    fadeSoon($('kids'));   // R-97 아이가 많아 넘치면 끝 흐림
   }
 
   // 아이 칩 하나의 오늘 밤 진행: 다 챙겼거나(아침 물건만 남았어도) 밤 챙기기가 끝났으면 all
@@ -490,7 +528,8 @@ var UI = (function () {
     var editBtn = bag.school ? '<button class="icon-btn day-edit-btn no-print" type="button" data-act="edit-open" aria-label="이날만 바꾸기">' + EDIT_IC + '</button>' : '';
     h += setup || ('<div class="card date-card" data-swipe="day">' +
       '<button class="icon-btn" type="button" data-act="day-prev" aria-label="앞 학교 가는 날">‹</button>' +
-      '<div class="mid"><span class="rel">' + Logic.relLabel(k, todayKey) + ' 가방</span><div class="big">' + Logic.label(k) + '</div></div>' +
+      '<div class="mid"><span class="rel">' + Logic.relLabel(k, todayKey) + ' 가방' +
+      (bag.breakDay ? ' <span class="day-tag break-tag" id="break-tag">쉬는 날 · 학원만</span>' : '') + '</span><div class="big">' + Logic.label(k) + '</div></div>' +
       editBtn +
       '<button class="icon-btn" type="button" data-act="day-next" aria-label="다음 학교 가는 날">›</button></div>');
 
@@ -509,7 +548,7 @@ var UI = (function () {
     top += '<button class="chip" type="button" id="bag-weekbag" data-act="weekbag-open">이번 주</button>';
     h += '<div class="top-row no-print">' + top + '</div>';
 
-    if (!bag.school) {
+    if (!bag.school && !bag.breakDay) {
       root.innerHTML = h + emptyBox('rest', '이날은 쉬는 날이에요', '', [{ act: 'day-next', label: '다음 학교 가는 날' }]);
       $('print-area').innerHTML = '';
       return;
@@ -524,18 +563,21 @@ var UI = (function () {
     h += '<div class="day-lines"><div class="dl-col">';
     // 그날 수업 한 줄 (넘치면 옆으로 밀기). 이날만 바꾼 칸에는 '이날' 표
     // 교시 칩은 버튼: 누르면 그 요일·교시 과목 고르기 시트가 열려 바로 고친다(app.js period-fix). 빈 교시는 '+' 칩
-    h += '<div class="strip" aria-label="수업"><span class="lab">수업</span>';
-    var any = false;
-    bag.periods.forEach(function (p, i) {
-      var ch = bag.changedP.indexOf(i) >= 0;
-      if (p) any = true;
-      var n = i + 1;
-      var al = n + '교시 과목 고치기' + (p ? ', 지금 ' + p : ', 빈 칸') + (ch ? ', 이날만 바꿈' : '');
-      h += '<button class="ls' + (ch ? ' changed' : '') + (p || ch ? '' : ' add') + '" type="button" data-act="period-fix" data-i="' + i + '" aria-label="' + esc(al) + '">' +
-        (p ? n + '교시 ' + esc(p) : (ch ? n + '교시 없음' : '+ ' + n + '교시')) + (ch ? DAY_TAG : '') + '</button>';
-    });
-    if (!any) h += '<button class="chip" type="button" data-act="go" data-to="week">시간표 넣기 ›</button>';
-    h += '</div>';
+    // R-98 쉬는 날 가방(breakDay)은 수업 줄을 그리지 않고 방과후 줄만
+    if (!bag.breakDay) {
+      h += '<div class="strip" aria-label="수업"><span class="lab">수업</span>';
+      var any = false;
+      bag.periods.forEach(function (p, i) {
+        var ch = bag.changedP.indexOf(i) >= 0;
+        if (p) any = true;
+        var n = i + 1;
+        var al = n + '교시 과목 고치기' + (p ? ', 지금 ' + p : ', 빈 칸') + (ch ? ', 이날만 바꿈' : '');
+        h += '<button class="ls' + (ch ? ' changed' : '') + (p || ch ? '' : ' add') + '" type="button" data-act="period-fix" data-i="' + i + '" aria-label="' + esc(al) + '">' +
+          (p ? n + '교시 ' + esc(p) : (ch ? n + '교시 없음' : '+ ' + n + '교시')) + (ch ? DAY_TAG : '') + '</button>';
+      });
+      if (!any) h += '<button class="chip" type="button" data-act="go" data-to="week">시간표 넣기 ›</button>';
+      h += '</div>';
+    }
 
     // 방과후 · 데리러 갈 사람 한 줄
     h += '<div class="strip" aria-label="방과후와 데리러 갈 사람"><span class="lab">방과후</span>';
@@ -600,6 +642,8 @@ var UI = (function () {
       else stage.insertAdjacentHTML('beforeend', sceneArt(time));
     }
     renderPrint(kid, bag);
+    // R-97 수업 줄·방과후 줄·#extra-line 이 넘치면 끝을 흐리게 (줄마다 scroll 에 stripFade 를 건다)
+    fadeSoon(root);
   }
 
   // 인쇄할 때만: 그날 가방을 쪽 이름별 목록으로
@@ -739,6 +783,8 @@ var UI = (function () {
     });
     $('bs-band').innerHTML = band;
     if (!cur) $('bs-band').scrollLeft = 0;   // 다시 열면 띠도 첫 쪽 이름부터
+    fadeSoon($('bs-band'));   // R-97 쪽 이름 띠·아이 바꾸기 줄 끝 흐림
+    fadeSoon($('bs-kids'));
     setBagProgress(pr, false);
     var html = pages.map(function (p) {
       return { g: p.g, html: '<div class="grid' + (V.kidMode ? ' c3' : '') + '">' + p.rows.map(function (r, j) {
@@ -1068,6 +1114,16 @@ var UI = (function () {
       h += '<button class="ava-chip' + (on ? ' on' : '') + '" type="button" data-act="kid-avatar" data-i="' + i + '" aria-pressed="' + on + '" aria-label="' + esc(s.name) + ' 얼굴" style="--c:var(' + s.c + ')">' + stickerPic(s) + '</button>';
     });
     $('kid-avatars').innerHTML = h;
+  }
+  // 아이 넣기·고치기 1단계 학년 (R-99): 1~6학년 칩 하나를 누르면 바로 고른다. 고른 칩만 .on·aria-checked=true·tabindex 0 (방향 키는 app.js onKey)
+  function renderKidGrades(sel) {
+    sel = +sel >= 1 && +sel <= 6 ? +sel : 1;
+    var h = '';
+    for (var g = 1; g <= 6; g++) {
+      var on = g === sel;
+      h += '<button type="button" class="chip' + (on ? ' on' : '') + '" role="radio" data-act="kid-grade" data-g="' + g + '" aria-checked="' + on + '" tabindex="' + (on ? 0 : -1) + '">' + g + '학년</button>';
+    }
+    $('kid-grades').innerHTML = h;
   }
   // si: 붙일 스티커 번호(R-86 아이가 고른 것). 없으면 날짜로 정한 것
   function stickerHTML(k, big, si) {
@@ -1476,6 +1532,7 @@ var UI = (function () {
     }
     h += '</div>';
     root.innerHTML = h;
+    fadeSoon(root);   // R-97 한 줄 칩(.chips.one-line)이 넘치면 끝 흐림
   }
 
   // 요일 방과후 시트 (방과후가 있는 칸을 누르면)
@@ -1486,7 +1543,7 @@ var UI = (function () {
     af.slice(0, 6).forEach(function (a) {
       var p = Logic.findPack(S.packs, a.packId);
       h += '<div class="after-row"><span class="em" aria-hidden="true">' + (p ? packPic(p) : '❔') + '</span><span style="flex:1;min-width:0"><b>' + esc(a.time || '') + '</b> ' + esc(p ? p.name : '지운 꾸러미') +
-        (a.who ? ' → <b>' + esc(a.who) + '</b>' : '') + '</span>' +
+        (a.who ? ' → <b>' + esc(a.who) + '</b>' : '') + (a.onBreak === true ? ' <span class="tiny">· 쉬는 날에도</span>' : '') + '</span>' +
         '<button class="btn small" type="button" data-act="after-edit" data-d="' + d + '" data-id="' + a.id + '">고치기</button></div>';
     });
     if (!af.length) h += miniEmpty('school', '방과후가 없어요', { act: 'after-new', label: '+ 방과후 넣기', extra: ' data-d="' + d + '"' });
@@ -2268,9 +2325,9 @@ var UI = (function () {
 
   return {
     showTour: showTour, hideTour: hideTour, tourOpen: tourOpen, TOUR_N: TOUR_N,
-    $: $, esc: esc, setTabBadge: setTabBadge, packPic: packPic, packPicId: packPicId, renderPackPics: renderPackPics, MINI_PICS: MINI_PICS,transit: transit, show: show, openSheet: openSheet, closeSheet: closeSheet, openSheets: openSheets, isOpen: isOpen,
+    $: $, esc: esc, stripFade: stripFade, fadeIn: fadeIn, setTabBadge: setTabBadge, packPic: packPic, packPicId: packPicId, renderPackPics: renderPackPics, MINI_PICS: MINI_PICS,transit: transit, show: show, openSheet: openSheet, closeSheet: closeSheet, openSheets: openSheets, isOpen: isOpen,
     toast: toast, hideToast: hideToast, fieldErr: fieldErr, clearErr: clearErr, flash: flash,
-    setPage: setPage, welcomeDemo: welcomeDemo, renderKids: renderKids, renderKidAvatars: renderKidAvatars, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, showBagAdd: showBagAdd, pageOfCell: pageOfCell, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
+    setPage: setPage, welcomeDemo: welcomeDemo, renderKids: renderKids, renderKidAvatars: renderKidAvatars, renderKidGrades: renderKidGrades, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, showBagAdd: showBagAdd, pageOfCell: pageOfCell, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
     fly: fly, stamp: stamp, showBubble: showBubble, showPlaceEdit: showPlaceEdit, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, stickSticker: stickSticker, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
     renderWeek: renderWeek, renderDay: renderDay, renderEdit: renderEdit, setEditOff: setEditOff, renderCellSheet: renderCellSheet, renderCopyRow: renderCopyRow, renderKidAfter: renderKidAfter, renderKidNote: renderKidNote, renderTplPreview: renderTplPreview, renderTplPick: renderTplPick, tplPreviewWeek: tplPreviewWeek, shortName: shortName,
     renderPacks: renderPacks, renderPackItems: renderPackItems, renderDaily: renderDaily, renderNoteItems: renderNoteItems, renderSupplies: renderSupplies,

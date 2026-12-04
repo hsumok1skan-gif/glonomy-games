@@ -83,10 +83,46 @@ var Logic = (function () {
     return addDays(k, -1);
   }
 
+  // R-98 가방을 챙기는 날: 학교 가는 날이면 true. 평일인데 쉬는 날(방학·재량휴업일)이면
+  // 그 요일 방과후(kid.week[요일].after) 가운데 onBreak 가 true 인 것이 있을 때 true. 주말은 false
+  function isBagDay(state, kid, k) {
+    var hs = (state && state.settings && state.settings.holidays) || [];
+    if (isSchoolDay(k, hs)) return true;
+    var w = dow(k);
+    if (w < 1 || w > 5 || !kid || !kid.week || !kid.week[w]) return false;
+    return (kid.week[w].after || []).some(function (a) { return a && a.onBreak === true; });
+  }
+  // k 다음(빼고)·앞의 가방 챙기는 날. state·kid 가 없으면 학교 가는 날과 같다
+  function nextBagDay(state, kid, k) {
+    var hs = (state && state.settings && state.settings.holidays) || [];
+    if (!state || !kid) return nextSchoolDay(k, hs);
+    var c = k;
+    for (var i = 0; i < 200; i++) {
+      c = addDays(c, 1);
+      if (isBagDay(state, kid, c)) return c;
+    }
+    return nextSchoolDay(k, hs);
+  }
+  function prevBagDay(state, kid, k) {
+    var hs = (state && state.settings && state.settings.holidays) || [];
+    if (!state || !kid) return prevSchoolDay(k, hs);
+    var c = k;
+    for (var i = 0; i < 200; i++) {
+      c = addDays(c, -1);
+      if (isBagDay(state, kid, c)) return c;
+    }
+    return prevSchoolDay(k, hs);
+  }
+
   // 지금 챙길 가방의 날짜: 학교 가는 날 바뀌는 시각 전이면 오늘, 아니면 다음 학교 가는 날
-  function bagDate(now, settings) {
+  // R-98 state·kid 를 주면 쉬는 날에도 가는 방과후가 있는 날(isBagDay)까지 가방 날로 본다
+  function bagDate(now, settings, state, kid) {
     var today = toKey(now);
     var hs = settings.holidays || [];
+    if (state && kid) {
+      if (isBagDay(state, kid, today) && now.getHours() < settings.switchHour) return today;
+      return nextBagDay(state, kid, today);
+    }
     if (isSchoolDay(today, hs) && now.getHours() < settings.switchHour) return today;
     return nextSchoolDay(today, hs);
   }
@@ -275,6 +311,9 @@ var Logic = (function () {
     }
     var w = dow(k);
     var day = (w >= 1 && w <= 5 && kid && kid.week) ? kid.week[w] : null;
+    // R-98 쉬는 날인데 쉬는 날에도 가는 방과후가 있으면: 교시 과목·요일 규칙은 빼고 그 방과후·매일 물건(과 그날 알림장)만 담는다
+    var school = isSchoolDay(k, (state.settings && state.settings.holidays) || []);
+    var brk = !school && isBagDay(state, kid, k);
     var periods = [];
     var pickups = [];
     var changedP = [];   // 이날만 바꾼 교시 자리 (0 부터)
@@ -289,11 +328,11 @@ var Logic = (function () {
     var rules = (kid && Array.isArray(kid.rules)) ? kid.rules : (state.rules || []);
     var daily = (kid && Array.isArray(kid.daily)) ? kid.daily : (state.daily || []);
     // kind 'home'(하교 때 집에 가져올 것)은 아침 가방에 넣지 않는다 → homeItems 가 모은다
-    rules.forEach(function (r) {
+    if (!brk) rules.forEach(function (r) {
       if (r && r.on && r.dow === w && ruleOn(r, k) && r.kind !== 'home') add(r.item, (r.every === 2 ? '격주 ' : '') + DATA.DOW[w] + '요일', 'rule', '📅');
     });
     if (day) {
-      day.p.forEach(function (pid, i) {
+      if (!brk) day.p.forEach(function (pid, i) {
         var over = Object.prototype.hasOwnProperty.call(editP, i + 1);
         var id = over ? editP[i + 1] : pid;
         if (over && (id || null) !== (pid || null)) changedP.push(i);
@@ -302,6 +341,7 @@ var Logic = (function () {
         if (pk) pk.items.forEach(function (x) { add(x, (i + 1) + '교시 ' + pk.name, 'class', pk.icon); });
       });
       day.after.slice().sort(function (a, b) { return (a.time || '').localeCompare(b.time || ''); }).forEach(function (a) {
+        if (brk && !(a && a.onBreak === true)) return;   // R-98 쉬는 날에는 쉬는 날에도 가는 방과후만
         var pk = findPack(state.packs, a.packId);
         if (!pk) return;
         var ae = editAfter[a.id] || {};
@@ -329,7 +369,7 @@ var Logic = (function () {
       it.wear = isWear(state, it.name);         // 입고 갈 것: 가방 시트에서 '입고 가요' 쪽으로 모은다
       it.stay = isStay(state, it.name);         // 알림장으로 남은 물건이면 말풍선에서 되돌릴 수 있게
     });
-    return { date: k, items: order, periods: periods, changedP: changedP, pickups: pickups, school: isSchoolDay(k, state.settings.holidays) };
+    return { date: k, items: order, periods: periods, changedP: changedP, pickups: pickups, school: school, breakDay: brk };
   }
 
   function checkKey(kidId, k) { return kidId + '|' + k; }
@@ -364,6 +404,7 @@ var Logic = (function () {
   function pickupConflicts(state, k) {
     var by = {};
     (state.kids || []).forEach(function (kid) {
+      if (!isBagDay(state, kid, k)) return;   // R-98 그 아이가 가방을 챙기지 않는 날(쉬는 날)은 세지 않는다
       buildBag(state, kid, k).pickups.forEach(function (p) {
         if (p.off || !p.who || toMin(p.time) < 0) return;
         (by[p.who] = by[p.who] || []).push({ kid: kid.name, time: p.time, name: p.name });
@@ -1601,6 +1642,20 @@ var Logic = (function () {
     eq('놓는 곳 띄어쓰기 무시', placeOf(plS, '  리코더 '), '거실 서랍');
     eq('놓는 곳 대소문자·띄어쓰기 무시', placeOf(plS, 'USB  메모리'), '책상 위');
     eq('놓는 곳 없으면 빈 글', placeOf(plS, '실내화 주머니') + '|' + placeOf({}, '리코더'), '|');
+    // R-98 쉬는 날에도 가는 방과후: 2026-12-21(월)~12-23(수) 방학. 수요일 수영(onBreak) 은 방학에도 가방 날(국어 교과서는 없고 수영복·매일 물병만),
+    //        화요일 태권도(onBreak 없음)는 가방 날이 아니다
+    var obS = { packs: [{ id: 'kr', name: '국어', icon: '📕', items: ['국어 교과서'] }, { id: 'tk', name: '태권도', icon: '🥋', items: ['도복'] }, { id: 'sw', name: '수영', icon: '🏊', items: ['수영복'] }],
+      daily: ['물병'], notes: [], checks: {}, rules: [{ id: 'o1', dow: 3, item: '실내화', on: true }],
+      settings: { holidays: ['2026-12-21', '2026-12-22', '2026-12-23'], switchHour: 18 } };
+    var obK = { id: 'ok', week: { 1: { p: [], after: [] }, 2: { p: ['kr'], after: [{ id: 'a2', packId: 'tk', time: '16:00', who: '' }] },
+      3: { p: ['kr'], after: [{ id: 'a1', packId: 'sw', time: '15:00', who: '엄마', onBreak: true }] }, 4: { p: [], after: [] }, 5: { p: [], after: [] } } };
+    var obB = buildBag(obS, obK, '2026-12-23');
+    var obN = obB.items.map(function (it) { return it.name; });
+    eq('쉬는 날 수요일 onBreak 수영: 수영복 있고 국어 교과서 없음', (obN.indexOf('수영복') >= 0) + '|' + (obN.indexOf('국어 교과서') >= 0), 'true|false');
+    eq('쉬는 날 가방 모양', obN.join(',') + '|' + obB.pickups.length + '|' + obB.breakDay + '|' + obB.school + '|' + obB.periods.length, '수영복,물병|1|true|false|0');
+    eq('onBreak 없으면 isBagDay false', isBagDay(obS, obK, '2026-12-22') + '|' + isBagDay(obS, obK, '2026-12-21') + '|' + isBagDay(obS, obK, '2026-12-19') + '|' + isBagDay(obS, obK, '2026-12-24'), 'false|false|false|true');
+    eq('쉬는 날 다음·앞 가방 날', nextBagDay(obS, obK, '2026-12-18') + '|' + nextBagDay(obS, obK, '2026-12-23') + '|' + prevBagDay(obS, obK, '2026-12-24'), '2026-12-23|2026-12-24|2026-12-23');
+    eq('쉬는 날 bagDate', bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings, obS, obK) + '|' + bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings), '2026-12-23|2026-12-24');
     if (typeof QR !== 'undefined') {
       // 10) QR 오류 정정: 1-M 'HELLO WORLD' 데이터 16글자의 오류 정정 10글자
       var hw = [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17];
@@ -1617,6 +1672,7 @@ var Logic = (function () {
     toKey: toKey, fromKey: fromKey, addDays: addDays, dow: dow, validKey: validKey, placeOf: placeOf,
     holidayRange: holidayRange, holidayGroups: holidayGroups, spanDays: spanDays, HOLIDAY_MAX_DAYS: HOLIDAY_MAX_DAYS,
     isSchoolDay: isSchoolDay, nextSchoolDay: nextSchoolDay, prevSchoolDay: prevSchoolDay, bagDate: bagDate,
+    isBagDay: isBagDay, nextBagDay: nextBagDay, prevBagDay: prevBagDay,
     label: label, shortLabel: shortLabel, relLabel: relLabel, dayLabel: dayLabel, shortDay: shortDay, nameI: nameI,
     buildBag: buildBag, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
     iconFor: iconFor, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, stickerDay: stickerDay, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,

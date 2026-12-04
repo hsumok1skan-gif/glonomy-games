@@ -208,6 +208,18 @@ body.reduce .scene .star { animation: none; opacity: 0.8; }
 .bag-count { flex: none; text-align: center; font-size: var(--t-4); font-weight: 800; margin: 0; }
 .strip { flex: none; display: flex; align-items: center; gap: 6px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; min-height: 40px; }
 .strip::-webkit-scrollbar { display: none; }
+/* R-97 옆으로 넘치는 줄 끝 흐림 (ui.js stripFade 가 fade-l·fade-r 를 붙인다). mask 안 #000 은 마스크 알파일 뿐 화면 색이 아니다 */
+.strip.fade-r { mask-image: linear-gradient(to right, #000 85%, transparent) }
+.strip.fade-l { mask-image: linear-gradient(to left, #000 85%, transparent) }
+.strip.fade-l.fade-r { mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent) }
+/* 아이 칩 줄 #kids · 가방 시트 띠 #bs-band · 한 줄 칩(.chips.one-line, #bs-kids 포함)도 같은 흐림 */
+.kids.fade-r, .band.fade-r, .chips.one-line.fade-r { mask-image: linear-gradient(to right, #000 85%, transparent) }
+.kids.fade-l, .band.fade-l, .chips.one-line.fade-l { mask-image: linear-gradient(to left, #000 85%, transparent) }
+.kids.fade-l.fade-r, .band.fade-l.fade-r, .chips.one-line.fade-l.fade-r { mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent) }
+/* 예전 웹킷(사파리 15 이하)은 -webkit- 이름만 안다 */
+.strip.fade-r, .kids.fade-r, .band.fade-r, .chips.one-line.fade-r { -webkit-mask-image: linear-gradient(to right, #000 85%, transparent) }
+.strip.fade-l, .kids.fade-l, .band.fade-l, .chips.one-line.fade-l { -webkit-mask-image: linear-gradient(to left, #000 85%, transparent) }
+.strip.fade-l.fade-r, .kids.fade-l.fade-r, .band.fade-l.fade-r, .chips.one-line.fade-l.fade-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent) }
 .strip .lab { flex: none; font-size: var(--t-1); font-weight: 800; color: var(--muted); }
 .strip .ls { flex: none; font-size: var(--t-2); padding: 4px 10px; border-radius: 10px; background: var(--subsoft); }
 /* 수업 줄 교시 칩은 버튼: 누르면 그 칸을 바로 고친다 (app.js period-fix). 빈 교시는 점선 '+' 칩 */
@@ -488,6 +500,10 @@ body.reduce .dw-cell.stuck .stk { animation: none; }
 @keyframes avaParty { 0% { transform: rotate(0) scale(1); } 25% { transform: rotate(-14deg) scale(1.18); } 50% { transform: rotate(0) scale(1); } 75% { transform: rotate(14deg) scale(1.18); } 100% { transform: rotate(0) scale(1); } }
 body.reduce .kid-ava.ava-hop, body.reduce .kid-ava.ava-party { animation: none; }
 /* 얼굴 고르기: 6열 × 2줄, 칸은 44px 이상 */
+/* 아이 넣기 학년 칩 (R-99): 한 줄 6칸, 누르기 44px 이상, 고른 칩은 .chip.on */
+.grade-chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 4px; }
+.grade-chips .chip { min-width: 0; min-height: 44px; padding: 6px 2px; text-align: center; font-size: var(--t-2); }
+@media (max-width: 379px) { .grade-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .ava-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 4px; }
 .ava-chip { --c: var(--gold); min-width: 0; min-height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--line); padding: 4px; cursor: pointer; }
 .ava-chip .stk-pic { width: 30px; height: 30px; padding: 3px; box-sizing: content-box; border-radius: 50%; background: var(--c); }

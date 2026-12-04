@@ -47,11 +47,12 @@
     return S.kids[0] || null;
   }
   function bagKey() {
-    var hs = S.settings.holidays;
-    var k = Logic.bagDate(now(), S.settings);
+    // R-98 쉬는 날에도 가는 방과후가 있는 날도 가방 날로 넘긴다 (아이가 없으면 학교 가는 날)
+    var kid = curKid();
+    var k = Logic.bagDate(now(), S.settings, S, kid);
     var n = V.offset;
-    while (n > 0) { k = Logic.nextSchoolDay(k, hs); n--; }
-    while (n < 0) { k = Logic.prevSchoolDay(k, hs); n++; }
+    while (n > 0) { k = Logic.nextBagDay(S, kid, k); n--; }
+    while (n < 0) { k = Logic.prevBagDay(S, kid, k); n++; }
     return k;
   }
   function relWord(k) {
@@ -91,7 +92,7 @@
     // 가방 탭 배지: 지금 아이의 오늘 밤 가방에 남은 물건 수 (밤 물건을 다 챙겼으면 0)
     var left = 0;
     if (kid) {
-      var tbag = Logic.buildBag(S, kid, Logic.bagDate(new Date(), S.settings));
+      var tbag = Logic.buildBag(S, kid, Logic.bagDate(new Date(), S.settings, S, kid));
       var tpr = Logic.progress(S, kid, tbag);
       left = Logic.nightDone(S, kid, tbag) ? 0 : tpr.total - tpr.done;
     }
@@ -243,7 +244,8 @@
     var k = null;
     S.kids.forEach(function (x) { if (x.id === id) k = x; });
     $('kid-name').value = k ? k.name : '';
-    $('kid-grade').value = k ? String(k.grade) : '1';
+    V.kidGrade = k && k.grade >= 1 && k.grade <= 6 ? +k.grade : 1;   // 학년 칩 (R-99)
+    UI.renderKidGrades(V.kidGrade);
     // 얼굴: 고치기는 그 아이 것, 새 아이는 다른 아이가 아직 안 쓴 첫 얼굴
     if (k) V.kidAva = k.avatar >= 0 && k.avatar <= 11 ? k.avatar : 0;
     else {
@@ -441,8 +443,18 @@
   }
   // 아이 넣기 1단계 미리 보기와 그 아래 고르기 줄을 지금 학년·체크·고친 칸으로 다시 그린다
   function tplOn() { return !V.kidEdit && $('kid-template').checked; }
+  // 학년 칩 고르기 (R-99). 학년이 바뀌면 고친 칸은 새 학년 표와 맞지 않아 비우고 미리 보기를 다시 그린다
+  function pickKidGrade(g) {
+    if (!(g >= 1 && g <= 6 && g % 1 === 0)) return;
+    if (g !== V.kidGrade) { V.tplEdits = {}; V.tplCell = null; }   // 같은 칩을 다시 누르면 고친 칸은 그대로
+    V.kidGrade = g;
+    UI.renderKidGrades(g);
+    renderTpl();
+    var nb = document.querySelector('#kid-grades [data-g="' + g + '"]');
+    if (nb) nb.focus();
+  }
   function renderTpl() {
-    var grade = +$('kid-grade').value;
+    var grade = V.kidGrade || 1;
     if (!tplOn()) V.tplCell = null;
     UI.renderTplPreview(S, grade, tplOn(), V.tplEdits, V.tplCell);
     UI.renderTplPick(S, grade, V.tplEdits, V.tplCell);
@@ -475,7 +487,7 @@
   function submitKid() {
     var name = checkKidName();
     if (!name) return;
-    var grade = +$('kid-grade').value;
+    var grade = V.kidGrade >= 1 && V.kidGrade <= 6 ? V.kidGrade : 1;
     // 새 아이의 방과후: 고르는 중인 것이 있으면 검사해서 넣어 둔 목록에 더한다
     var ka = !V.kidEdit && V.kidAfter ? V.kidAfter : null;
     if (ka && ka.pack) {
@@ -689,7 +701,7 @@
     // 하나만 바꾸면 그 자리만 고친다 (가방 그림과 고리가 차오르게). 처음 설정 카드가 떠 있으면 다시 그린다
     if ($('setup-steps') || !UI.updateBag(S, kid, bag, name)) renderAll();
     // 다시 그리지 않은 경우에도 가방 탭 배지를 맞춘다 (오늘 밤 가방일 때만)
-    else if (k === Logic.bagDate(now(), S.settings)) UI.setTabBadge(Logic.nightDone(S, kid, bag) ? 0 : pr.total - pr.done);
+    else if (k === Logic.bagDate(now(), S.settings, S, kid)) UI.setTabBadge(Logic.nightDone(S, kid, bag) ? 0 : pr.total - pr.done);
     var cell = UI.cellByName(name);
     if (i < 0) {
       UI.stamp(cell);
@@ -1591,6 +1603,7 @@
     $('after-pack').innerHTML = h;
     $('after-time').value = a ? a.time : '15:00';
     fillWho($('after-who'), a ? a.who : '');
+    $('after-break').checked = !!(a && a.onBreak === true);
     $('after-del').style.display = a ? '' : 'none';
     UI.clearErr('after-time', 'after-err');
     openSheet('sheet-after');
@@ -1608,8 +1621,13 @@
     if (!V.after.id && list.length >= 6) return UI.fieldErr('after-pack', 'after-err', '한 요일에 방과후는 6개까지 넣을 수 있어요.');
     rememberUndo();
     var a = V.after.id ? list.filter(function (x) { return x.id === V.after.id; })[0] : null;
-    if (a) { a.packId = packId; a.time = t; a.who = $('after-who').value; }
-    else list.push({ id: Store.uid('a'), packId: packId, time: t, who: $('after-who').value });
+    var brk = !!$('after-break').checked;
+    if (a) { a.packId = packId; a.time = t; a.who = $('after-who').value; if (brk) a.onBreak = true; else delete a.onBreak; }
+    else {
+      var na = { id: Store.uid('a'), packId: packId, time: t, who: $('after-who').value };
+      if (brk) na.onBreak = true;
+      list.push(na);
+    }
     save();
     UI.closeSheet('sheet-after');
     renderAll();
@@ -2299,6 +2317,9 @@
       var nb = document.querySelector('#kid-avatars [data-i="' + i + '"]');
       if (nb) nb.focus();
     },
+    // 학년 칩 (R-99): 한 번 누르면 고르고 바로 아래 기본 시간표 미리 보기를 새 학년으로 다시 그린다
+    // NEED 에 넣지 않는다: 고치기 모드는 V.kidAfter 가 null 이라 'kidAfter' 로 막으면 학년을 못 바꾼다. 아이 시트가 열려 있을 때만 받는다
+    'kid-grade': function (b) { if (b.closest('#form-kid')) pickKidGrade(+b.getAttribute('data-g')); },
     'kid-del': deleteKid,
     'kid-next': kidNext,
     'kid-back': kidBack,
@@ -2861,6 +2882,11 @@
 
   function onKey(e) {
     if (e.key === 'Escape') { if (UI.bubbleOpen()) { UI.hideBubble(); e.preventDefault(); return; } if (closeTop()) e.preventDefault(); return; }
+    // 학년 칩 묶음(radiogroup): 방향 키로 옆 학년 고르기 (R-99)
+    if (e.target && e.target.getAttribute && e.target.getAttribute('data-act') === 'kid-grade') {
+      var gd = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (gd) { e.preventDefault(); pickKidGrade(((V.kidGrade || 1) + gd + 5) % 6 + 1); return; }
+    }
     if (e.key === 'Enter' && e.target && e.target.id === 'note-add' && V.note) {
       e.preventDefault();
       if (noteAddItem(e.target.value) === true) e.target.value = '';
@@ -2898,8 +2924,7 @@
 
   function onChange(e) {
     var t = e.target;
-    if (t.id === 'kid-grade') { V.tplEdits = {}; V.tplCell = null; }   // 학년을 바꾸면 고친 칸은 새 학년 표와 맞지 않아 비운다
-    if (t.id === 'kid-grade' || t.id === 'kid-template') renderTpl();
+    if (t.id === 'kid-template') renderTpl();   // 학년은 칩 (R-99, 'kid-grade' → pickKidGrade)
     if (t.id === 'note-sort' && V.note) { V.noteSort = t.value; V.pg.sup = 0; UI.renderSupplies(S, V, V.note.items); }
     if (t.getAttribute && t.getAttribute('data-set') === 'switchHour') {
       S.settings.switchHour = +t.value;
