@@ -461,6 +461,19 @@ var UI = (function () {
   function inviteOn(S, V, kid) {
     return !!(kid && !kid.sample && V && V.invite === kid.id && !V.kidMode && S.settings.inviteAsked === false);
   }
+  // R-102 첫 아이 뒤 형제 넣기 권하기: 예시가 아닌 아이가 1명이고 아직 묻지 않았으면(siblingAsked false) 카드 맨 아래에 두 버튼
+  function siblingOn(S, V) {
+    if (!S || !S.settings || S.settings.siblingAsked !== false) return false;
+    if (V && V.kidMode) return false;
+    var own = (S.kids || []).filter(function (x) { return x && !x.sample; });
+    return own.length === 1;
+  }
+  function siblingRow(S, V) {
+    if (!siblingOn(S, V)) return '';
+    return '<div class="sibling-row" id="sibling-row"><span class="tiny">동생이나 형·언니도 챙기나요? 지금 넣으면 아이마다 가방이 따로 생겨요</span>' +
+      '<div class="row wrap"><button class="btn small wide" data-act="sibling-add">다른 아이도 넣기</button>' +
+      '<button class="btn small wide" data-act="sibling-no">혼자예요</button></div></div>';
+  }
   function setupCard(S, kid, k, V) {
     if (S.settings.setupDone) return '';
     var st = Logic.setupSteps(S, kid);
@@ -481,6 +494,8 @@ var UI = (function () {
     // 카드 맨 아래: 다른 보호자 폰에도 같은 시간표를 넣는 가족 링크 (R-96)
     if (inviteOn(S, V, kid)) h += '<div class="invite-row" id="invite-row"><span class="tiny">함께 챙기는 보호자 폰에도 같은 시간표를 넣어요</span>' +
       '<button class="btn small wide invite-btn" type="button" data-act="family-link" data-id="' + kid.id + '">다른 보호자 폰에도 넣기</button></div>';
+    // 카드 맨 아래: 형제 넣기 권하기 (R-102)
+    h += siblingRow(S, V);
     return h + '</div>';
   }
 
@@ -498,7 +513,7 @@ var UI = (function () {
       '<p class="tiny">시간표의 수업마다 챙길 물건을 모았어요. 다른 날도 시간표만 맞으면 저절로 바뀌어요.</p>' +
       '<div class="row wrap"><button class="btn small" type="button" data-act="stay-textbooks">교과서는 학교에 둬요</button>' +
       '<button class="btn small" type="button" data-act="first-bag-week">시간표 고치기</button>' +
-      '<button class="btn small main" type="button" data-act="first-bag-ok">알겠어요</button></div>' + invite + '</div>';
+      '<button class="btn small main" type="button" data-act="first-bag-ok">알겠어요</button></div>' + invite + siblingRow(S, V) + '</div>';
   }
 
   var DAY_TAG = ' <span class="day-tag">이날</span>';   // 시간표와 다른 칸의 표 (색만으로 알리지 않게 글자로)
@@ -1501,6 +1516,9 @@ var UI = (function () {
     var pt = Logic.periodTimes(S.settings);
     var h = '<div class="row head-row"><h1>' + esc(Logic.nameI(kid.name)) + ' 시간표</h1>' +
       '<button class="btn small" type="button" data-act="week-paste-open" aria-label="받은 시간표 글 붙여 넣어 한 번에 채우기">글로 채우기</button></div>';
+    // R-101 미리 넣어 둔 학기 시간표가 곧 바뀌면 알린다 (가방은 그날부터 저절로 새 시간표를 쓴다)
+    var nf = Logic.nextWeekFrom(kid, todayKey);
+    if (nf) h += '<p class="tiny" role="note">' + esc(Logic.shortLabel(nf)) + '부터 미리 넣어 둔 새 시간표로 가방을 챙겨요.</p>';
     h += '<div class="week" style="grid-template-rows:minmax(32px,auto) repeat(' + kid.periods + ', minmax(44px,1fr)) minmax(72px,auto)"><div class="corner"></div>';
     for (var d = 1; d <= 5; d++) h += '<div class="hd' + (d === tw ? ' today' : '') + bc(d) + '"' + (d === bd ? ' aria-label="' + DATA.DOW[d] + '요일, 가방 챙길 날"' : '') + '>' +
       DATA.DOW[d] + (d === bd ? '<span class="bd-tag" aria-hidden="true">가방</span>' : '') + '</div>';
@@ -1553,7 +1571,7 @@ var UI = (function () {
 
   // 이날만 바꾸기 시트: 교시마다 과목 고르기(두 줄 격자), 방과후마다 데리러 갈 사람 + 쉼. 저장해야 들어간다
   function renderEdit(S, kid, k) {
-    var day = kid.week[Logic.dow(k)];
+    var day = Logic.weekFor(kid, k)[Logic.dow(k)];   // R-101 그날 쓰는 학기 시간표
     var e = S.dayEdits[Logic.checkKey(kid.id, k)] || {};
     var ep = e.p || {}, ea = e.after || {};
     var subj = S.packs.filter(function (p) { return p.kind === 'subj'; });
@@ -1601,7 +1619,7 @@ var UI = (function () {
   function renderCellSheet(S, V, kid) {
     var c = V.cell;
     $('cell-title').textContent = (c.bag ? Logic.shortLabel(c.k) : DATA.DOW[c.d] + '요일') + ' ' + (c.i + 1) + '교시';
-    var cur = kid.week[c.d].p[c.i];
+    var cur = (c.bag ? Logic.weekFor(kid, c.k) : kid.week)[c.d].p[c.i];   // R-101 가방에서 열면 그날 쓰는 학기 시간표
     // 가방 화면 수업 줄에서 열었을 때만: 매주(시간표) / 이날만(dayEdits) 고르기. 시간표 탭에서 열면 숨기고 다음 칸으로 넘어간다
     var scope = $('cell-scope');
     scope.style.display = c.bag ? '' : 'none';
@@ -2040,6 +2058,10 @@ var UI = (function () {
     var c = src.cloneNode(true);
     var hid = c.querySelectorAll('.screen:not(.on)');
     for (var i = 0; i < hid.length; i++) hid[i].parentNode.removeChild(hid[i]);
+    // 미리보기에는 깔끔한 실제 화면만: '예시예요' 띠(.sample-bar)·둘러보기(#tour)·말풍선(#bubble)·알림(.toast)은 찍지 않는다
+    // (id 를 떼기 전에 지운다. 실제 화면의 #sample-bar 는 그대로 남는다 — 복제본에서만 지운다)
+    var junk = c.querySelectorAll('.sample-bar, #sample-bar, #tour, .tour-ov, #bubble, .bubble, #toast, .toast');
+    for (var j = 0; j < junk.length; j++) if (junk[j].parentNode) junk[j].parentNode.removeChild(junk[j]);
     var all = [c].concat([].slice.call(c.querySelectorAll('*')));
     all.forEach(function (el) { el.removeAttribute('id'); el.removeAttribute('data-act'); el.removeAttribute('for'); el.removeAttribute('aria-live'); });
     [].slice.call(c.querySelectorAll('button, input, select, textarea, label')).forEach(function (b) {

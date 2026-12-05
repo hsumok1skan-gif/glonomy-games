@@ -1286,8 +1286,8 @@
   function openPeriodFix(i) {
     var kid = curKid();
     if (!kid) return UI.toast('아이를 먼저 알려 주세요');
-    var k = bagKey(), d = Logic.dow(k);
-    if (d < 1 || d > 5 || !kid.week[d] || !(i >= 0) || i >= kid.week[d].p.length) return;
+    var k = bagKey(), d = Logic.dow(k), wk = Logic.weekFor(kid, k);   // R-101 그날 쓰는 학기 시간표
+    if (d < 1 || d > 5 || !wk[d] || !(i >= 0) || i >= wk[d].p.length) return;
     var e = S.dayEdits[Logic.checkKey(kid.id, k)];
     var dayOver = !!(e && e.p && Object.prototype.hasOwnProperty.call(e.p, i + 1));
     V.cell = { d: d, i: i, k: k, bag: true, scope: dayOver ? 'day' : 'week' };
@@ -1307,13 +1307,13 @@
     rememberUndo();
     var e = S.dayEdits[ck] || { p: {}, after: {} };
     e.p = e.p || {}; e.after = e.after || {};
-    var msg;
+    var msg, wk = Logic.weekFor(kid, k);   // R-101 매주로 고치면 그날 쓰는 학기 시간표를 고친다
     if (c.scope === 'day') {
-      if (packId === (kid.week[c.d].p[c.i] || null)) delete e.p[n];
+      if (packId === (wk[c.d].p[c.i] || null)) delete e.p[n];
       else e.p[n] = packId;
       msg = Logic.shortLabel(k) + ' ' + n + '교시만 ' + (packId ? '바꿨어요' : '빈 칸으로 했어요');
     } else {
-      kid.week[c.d].p[c.i] = packId;
+      wk[c.d].p[c.i] = packId;
       delete e.p[n];   // 매주로 고치면 이 날 같은 칸의 이날만 바꾸기는 지워 고친 과목이 바로 보이게
       msg = '매주 ' + DATA.DOW[c.d] + '요일 ' + n + '교시를 ' + (packId ? '바꿨어요' : '빈 칸으로 했어요');
     }
@@ -1673,7 +1673,7 @@
   }
   function submitEdit() {
     var kid = curKid(), k = V.edit.k;
-    var day = kid.week[Logic.dow(k)];
+    var day = Logic.weekFor(kid, k)[Logic.dow(k)];   // R-101 그날 쓰는 학기 시간표
     var p = {}, after = {};
     Array.prototype.forEach.call($('edit-list').querySelectorAll('select[data-no]'), function (sel) {
       var no = +sel.getAttribute('data-no');
@@ -2307,6 +2307,9 @@
       zipOpenBag();
     },
     'kid-new': function () { openKid(null); },
+    // R-102 첫 아이 뒤 형제 넣기 권하기: 둘 중 하나를 누르면 다시 묻지 않는다 (siblingAsked)
+    'sibling-add': function () { S.settings.siblingAsked = true; save(); renderAll(); openKid(null); },
+    'sibling-no': function () { S.settings.siblingAsked = true; save(); renderAll(); UI.toast('알겠어요. 나중에 이름 옆 + 로 넣을 수 있어요'); },
     'kid-edit': function (b) { openKid(b.getAttribute('data-id')); },
     // 아이 얼굴 고르기 (저장은 submitKid 가 k.avatar 로)
     'kid-avatar': function (b) {

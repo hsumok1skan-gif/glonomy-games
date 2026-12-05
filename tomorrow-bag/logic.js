@@ -83,14 +83,37 @@ var Logic = (function () {
     return addDays(k, -1);
   }
 
+  // R-101 학기별 시간표: kid.weeks = [{ from: 'YYYY-MM-DD', week: {1..5:{p,after}} }] 가운데
+  // from <= k 인 항목 중 from 이 가장 늦은 것의 week. 없으면(또는 weeks 가 없으면) kid.week
+  function weekFor(kid, k) {
+    if (!kid) return null;
+    var best = null;
+    if (Array.isArray(kid.weeks) && typeof k === 'string') {
+      kid.weeks.forEach(function (e) {
+        if (!e || typeof e.from !== 'string' || !validKey(e.from) || !e.week || typeof e.week !== 'object') return;
+        if (e.from <= k && (!best || e.from > best.from)) best = e;
+      });
+    }
+    return best ? best.week : kid.week;
+  }
+  // k 뒤(빼고)에 바뀔 시간표의 시작 날 (가장 가까운 것). 없으면 ''
+  function nextWeekFrom(kid, k) {
+    var out = '';
+    if (kid && Array.isArray(kid.weeks)) kid.weeks.forEach(function (e) {
+      if (e && typeof e.from === 'string' && validKey(e.from) && e.from > k && (!out || e.from < out)) out = e.from;
+    });
+    return out;
+  }
+
   // R-98 가방을 챙기는 날: 학교 가는 날이면 true. 평일인데 쉬는 날(방학·재량휴업일)이면
-  // 그 요일 방과후(kid.week[요일].after) 가운데 onBreak 가 true 인 것이 있을 때 true. 주말은 false
+  // 그 요일 방과후(weekFor(kid,k)[요일].after) 가운데 onBreak 가 true 인 것이 있을 때 true. 주말은 false
   function isBagDay(state, kid, k) {
     var hs = (state && state.settings && state.settings.holidays) || [];
     if (isSchoolDay(k, hs)) return true;
     var w = dow(k);
-    if (w < 1 || w > 5 || !kid || !kid.week || !kid.week[w]) return false;
-    return (kid.week[w].after || []).some(function (a) { return a && a.onBreak === true; });
+    var wk = weekFor(kid, k);
+    if (w < 1 || w > 5 || !wk || !wk[w]) return false;
+    return (wk[w].after || []).some(function (a) { return a && a.onBreak === true; });
   }
   // k 다음(빼고)·앞의 가방 챙기는 날. state·kid 가 없으면 학교 가는 날과 같다
   function nextBagDay(state, kid, k) {
@@ -310,7 +333,8 @@ var Logic = (function () {
       if (GROUPS.indexOf(group) < GROUPS.indexOf(it.group)) it.group = group;
     }
     var w = dow(k);
-    var day = (w >= 1 && w <= 5 && kid && kid.week) ? kid.week[w] : null;
+    var wk = weekFor(kid, k);   // R-101 그날 쓰는 학기 시간표
+    var day = (w >= 1 && w <= 5 && wk) ? (wk[w] || null) : null;
     // R-98 쉬는 날인데 쉬는 날에도 가는 방과후가 있으면: 교시 과목·요일 규칙은 빼고 그 방과후·매일 물건(과 그날 알림장)만 담는다
     var school = isSchoolDay(k, (state.settings && state.settings.holidays) || []);
     var brk = !school && isBagDay(state, kid, k);
@@ -1015,12 +1039,13 @@ var Logic = (function () {
       return ids.length;
     }
     var w = [], a = [];
+    var wk = weekFor(kid, today);   // R-101 보내는 날 쓰는 학기 시간표
     for (var d = 1; d <= 5; d++) {
-      var day = (kid.week && kid.week[d]) || { p: [], after: [] };
+      var day = (wk && wk[d]) || { p: [], after: [] };
       var row = [];
-      for (var i = 0; i < kid.periods; i++) row.push(packNo(day.p[i]));
+      for (var i = 0; i < kid.periods; i++) row.push(packNo((day.p || [])[i]));
       w.push(row);
-      day.after.forEach(function (x) {
+      (day.after || []).forEach(function (x) {
         var n = packNo(x.packId);
         if (n) a.push([d, n, x.time || '', x.who || '']);
       });
@@ -1655,7 +1680,20 @@ var Logic = (function () {
     eq('쉬는 날 가방 모양', obN.join(',') + '|' + obB.pickups.length + '|' + obB.breakDay + '|' + obB.school + '|' + obB.periods.length, '수영복,물병|1|true|false|0');
     eq('onBreak 없으면 isBagDay false', isBagDay(obS, obK, '2026-12-22') + '|' + isBagDay(obS, obK, '2026-12-21') + '|' + isBagDay(obS, obK, '2026-12-19') + '|' + isBagDay(obS, obK, '2026-12-24'), 'false|false|false|true');
     eq('쉬는 날 다음·앞 가방 날', nextBagDay(obS, obK, '2026-12-18') + '|' + nextBagDay(obS, obK, '2026-12-23') + '|' + prevBagDay(obS, obK, '2026-12-24'), '2026-12-23|2026-12-24|2026-12-23');
-    eq('쉬는 날 bagDate', bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings, obS, obK) + '|' + bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings), '2026-12-23|2026-12-24');
+    // R-101 학기별 시간표: 2027-03-02 부터 2학기(수요일 1교시 국어 → 태권도 없음), 2027-09-01 부터 다른 시간표.
+    //        그 전 날은 kid.week, from 이 같거나 지난 날은 가장 늦은 from 의 week
+    var smA = { 1: { p: [], after: [] }, 2: { p: [], after: [] }, 3: { p: ['kr'], after: [] }, 4: { p: [], after: [] }, 5: { p: [], after: [] } };
+    var smB = { 1: { p: [], after: [] }, 2: { p: [], after: [] }, 3: { p: ['tk'], after: [] }, 4: { p: [], after: [] }, 5: { p: [], after: [] } };
+    var smK = { id: 'sm', week: obK.week, weeks: [{ from: '2027-09-01', week: smB }, { from: '2027-03-02', week: smA }, { from: '2027-02-30', week: smB }] };
+    eq('weekFor 앞날은 kid.week', weekFor(smK, '2027-03-01') === obK.week, true);
+    eq('weekFor 시작 날부터', weekFor(smK, '2027-03-02') === smA, true);
+    eq('weekFor 가장 늦은 from', weekFor(smK, '2027-09-08') === smB, true);
+    eq('weekFor weeks 없으면 kid.week', weekFor(obK, '2027-09-08') === obK.week, true);
+    var smS = { packs: obS.packs, daily: [], notes: [], checks: {}, rules: [], settings: { holidays: [], switchHour: 18 } };
+    eq('학기 시간표로 가방', buildBag(smS, smK, '2027-03-03').items.map(function (it) { return it.name; }).join(',') + '|' +
+      buildBag(smS, smK, '2027-09-01').items.map(function (it) { return it.name; }).join(','), '국어 교과서|도복');
+    eq('다음 바뀔 시간표 날', nextWeekFrom(smK, '2027-03-02') + '|' + nextWeekFrom(smK, '2027-09-01'), '2027-09-01|');
+    eq('쉬는 날 bagDate',bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings, obS, obK) + '|' + bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings), '2026-12-23|2026-12-24');
     if (typeof QR !== 'undefined') {
       // 10) QR 오류 정정: 1-M 'HELLO WORLD' 데이터 16글자의 오류 정정 10글자
       var hw = [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17];
@@ -1672,7 +1710,7 @@ var Logic = (function () {
     toKey: toKey, fromKey: fromKey, addDays: addDays, dow: dow, validKey: validKey, placeOf: placeOf,
     holidayRange: holidayRange, holidayGroups: holidayGroups, spanDays: spanDays, HOLIDAY_MAX_DAYS: HOLIDAY_MAX_DAYS,
     isSchoolDay: isSchoolDay, nextSchoolDay: nextSchoolDay, prevSchoolDay: prevSchoolDay, bagDate: bagDate,
-    isBagDay: isBagDay, nextBagDay: nextBagDay, prevBagDay: prevBagDay,
+    isBagDay: isBagDay, nextBagDay: nextBagDay, prevBagDay: prevBagDay, weekFor: weekFor, nextWeekFrom: nextWeekFrom,
     label: label, shortLabel: shortLabel, relLabel: relLabel, dayLabel: dayLabel, shortDay: shortDay, nameI: nameI,
     buildBag: buildBag, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
     iconFor: iconFor, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, stickerDay: stickerDay, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,

@@ -63,6 +63,7 @@ var Store = (function () {
         remindAsked: false,                                  // 다 챙김 창에서 밤 알림을 한 번 권했다
         installAsked: false,                                 // R-90 다 챙김 창에서 홈 화면에 앱 넣기를 한 번 권했다
         inviteAsked: false,                                  // R-96 첫 아이를 넣은 뒤 가족 링크(다른 보호자 폰에도 넣기)를 한 번 열었다
+        siblingAsked: false,                                 // R-102 첫 아이 뒤 '다른 아이도 넣기 / 혼자예요' 를 한 번 물었다 (둘 중 하나를 누르면 true)
         firstBagSeen: false,                                // 아이를 넣자마자 보여 준 처음 가방 카드를 닫았다
         coachSeen: false,                                    // 가방 시트에서 처음 한 칸을 눌러 봤다 (누르기 안내를 끈다)
         holdTipSeen: false,                                  // 처음 챙긴 뒤 길게 누르기 말풍선을 봤거나 직접 길게 눌러 봤다
@@ -138,6 +139,7 @@ var Store = (function () {
     if (typeof d.settings.tourSeen !== 'boolean') d.settings.tourSeen = base.settings.tourSeen;
     if (typeof d.settings.installAsked !== 'boolean') d.settings.installAsked = false;   // R-90
     if (typeof d.settings.inviteAsked !== 'boolean') d.settings.inviteAsked = false;     // R-96
+    if (typeof d.settings.siblingAsked !== 'boolean') d.settings.siblingAsked = false;   // R-102
     if (!Array.isArray(d.settings.holidays)) d.settings.holidays = [];
     // 약속 상: n 은 0~60 정수, prize 는 앞뒤 빈칸을 뺀 20자 이하 글, since 는 YYYY-MM-DD 일 때만 남긴다
     var go = d.settings.goal;
@@ -177,6 +179,30 @@ var Store = (function () {
           if (a && typeof a === 'object' && 'onBreak' in a && typeof a.onBreak !== 'boolean') delete a.onBreak;
         });
         while (k.week[i].p.length < k.periods) k.week[i].p.push(null);
+      }
+      // R-101 학기별 시간표 미리 넣기: 배열이 아니면 지운다. from 이 없는 날이거나 week 꼴(1~5 요일마다 p·after 배열)이
+      // 틀린 항목은 버리고, 남은 것은 교시 칸을 아이 교시 수만큼 채운다. 같은 from 은 앞 것 하나만, from 순으로 둔다
+      if ('weeks' in k && !Array.isArray(k.weeks)) delete k.weeks;
+      if (Array.isArray(k.weeks)) {
+        var seenFrom = {};
+        k.weeks = k.weeks.filter(function (e) {
+          if (!e || typeof e !== 'object' || typeof e.from !== 'string' || !Logic.validKey(e.from) || seenFrom[e.from]) return false;
+          var w = e.week;
+          if (!w || typeof w !== 'object' || Array.isArray(w)) return false;
+          for (var j = 1; j <= 5; j++) {
+            if (!w[j] || typeof w[j] !== 'object' || !Array.isArray(w[j].p) || !Array.isArray(w[j].after)) return false;
+          }
+          seenFrom[e.from] = true;
+          return true;
+        });
+        k.weeks.forEach(function (e) {
+          for (var j = 1; j <= 5; j++) {
+            e.week[j].after = e.week[j].after.filter(function (a) { return a && typeof a === 'object'; });
+            e.week[j].after.forEach(function (a) { if ('onBreak' in a && typeof a.onBreak !== 'boolean') delete a.onBreak; });
+            while (e.week[j].p.length < k.periods) e.week[j].p.push(null);
+          }
+        });
+        k.weeks.sort(function (a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
       }
       // 아이마다 따로 둔 매일·요일 목록: 배열이면 틀린 칸만 거르고, 배열이 아니면(없으면) 지우지 않고 그대로 둔다 → 공용을 쓴다
       if (Array.isArray(k.daily)) k.daily = k.daily.filter(function (x) { return typeof x === 'string' && x.trim(); });

@@ -691,6 +691,10 @@ body.reduce .goal-fill { transition: none; }
 /* R-96 처음 가방 카드·처음 설정 카드 맨 아래: 다른 보호자 폰에도 넣기 */
 .invite-row { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); word-break: keep-all; }
 .invite-row .invite-btn { min-height: 44px; }
+/* R-102 처음 가방 카드·처음 설정 카드 맨 아래: 다른 아이도 넣기 / 혼자예요 */
+.sibling-row { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); word-break: keep-all; }
+.sibling-row .row, .first-bag .sibling-row .row { justify-content: stretch; gap: 8px; margin-top: 0; }
+.sibling-row .btn { flex: 1 1 0; min-height: 44px; }
 
 /* 빈 화면 */
 .empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px 12px; }
