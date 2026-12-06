@@ -96,6 +96,17 @@ var Logic = (function () {
     }
     return best ? best.week : kid.week;
   }
+  // R-104 시간표 탭에서 보고 고치는 시간표: from 이 kid.weeks 의 시작 날이면 그 week, 아니면(''·없는 날) kid.week
+  function termWeek(kid, from) {
+    if (!kid) return null;
+    if (from && Array.isArray(kid.weeks)) {
+      for (var i = 0; i < kid.weeks.length; i++) {
+        var e = kid.weeks[i];
+        if (e && e.from === from && e.week && typeof e.week === 'object') return e.week;
+      }
+    }
+    return kid.week;
+  }
   // k 뒤(빼고)에 바뀔 시간표의 시작 날 (가장 가까운 것). 없으면 ''
   function nextWeekFrom(kid, k) {
     var out = '';
@@ -891,6 +902,22 @@ var Logic = (function () {
     for (var i = 0; i + 1 < Math.min(n, list.length); i++) if (toMin(list[i + 1][0]) - toMin(list[i][1]) >= 30) return i;
     return -1;
   }
+  // R-103 지금 교시: date 의 시·분이 times[i] 시작 이상·끝 미만인 교시 번호(0 부터, n 교시까지만). 쉬는 시간·수업 전후면 -1
+  function nowPeriod(times, n, date) {
+    if (!Array.isArray(times) || !date || typeof date.getHours !== 'function') return -1;
+    var m = date.getHours() * 60 + date.getMinutes();
+    for (var i = 0; i < Math.min(n, times.length); i++) {
+      var s = toMin(times[i] && times[i][0]), e = toMin(times[i] && times[i][1]);
+      if (s >= 0 && e > s && m >= s && m < e) return i;
+    }
+    return -1;
+  }
+  // R-103 끝난 교시인지: date 의 시·분이 times[i] 끝 이상
+  function periodDone(times, i, date) {
+    if (!Array.isArray(times) || !times[i] || !date) return false;
+    var e = toMin(times[i][1]);
+    return e >= 0 && date.getHours() * 60 + date.getMinutes() >= e;
+  }
 
   // 가족에게 보낼 글: 첫 줄 '하윤이 11월 2일(월) 가방 다 챙겼어요 🎒' (다 챙기기 전에는 '챙기고 있어요'),
   // 데리러 갈 사람이 있으면 둘째 줄 '14:30 태권도 → 아빠' (여럿이면 · 로 이어 한 줄)
@@ -1506,6 +1533,12 @@ var Logic = (function () {
     eq('기본 5교시 시간 (점심 50분 뒤)', dt[4].join('~'), '13:00~13:40');
     eq('기본 7교시 시간', dt[6].join('~'), '14:40~15:20');
     eq('점심 자리', lunchAfter(dt, 6), 3);
+    // R-103 지금 교시 (2026-12-07 월요일 기준 시각만 본다)
+    eq('09:10 지금 교시', nowPeriod(dt, 6, new Date(2026, 11, 7, 9, 10)), 0);
+    eq('12:00 점심이면 지금 교시 없음', nowPeriod(dt, 6, new Date(2026, 11, 7, 12, 0)), -1);
+    eq('09:45 쉬는 시간이면 없음', nowPeriod(dt, 6, new Date(2026, 11, 7, 9, 45)), -1);
+    eq('14:50 은 6교시 아이에겐 없음(7교시)', nowPeriod(dt, 6, new Date(2026, 11, 7, 14, 50)) + '|' + nowPeriod(dt, 7, new Date(2026, 11, 7, 14, 50)), '-1|6');
+    eq('10:00 에 1교시 끝남·2교시 안 끝남', periodDone(dt, 0, new Date(2026, 11, 7, 10, 0)) + '|' + periodDone(dt, 1, new Date(2026, 11, 7, 10, 0)), 'true|false');
     var bt = dt.map(function (x) { return x.slice(); });
     bt[2][0] = '10:20';
     eq('겹친 교시 시간', (checkTimes(bt) || {}).i, 2);
@@ -1689,9 +1722,18 @@ var Logic = (function () {
     eq('weekFor 시작 날부터', weekFor(smK, '2027-03-02') === smA, true);
     eq('weekFor 가장 늦은 from', weekFor(smK, '2027-09-08') === smB, true);
     eq('weekFor weeks 없으면 kid.week', weekFor(obK, '2027-09-08') === obK.week, true);
+    eq('termWeek 시작 날이면 그 시간표', termWeek(smK, '2027-03-02') === smA, true);
+    eq('termWeek 지금(빈 값)·없는 날은 kid.week', termWeek(smK, '') === obK.week && termWeek(smK, '2027-03-03') === obK.week, true);
     var smS = { packs: obS.packs, daily: [], notes: [], checks: {}, rules: [], settings: { holidays: [], switchHour: 18 } };
     eq('학기 시간표로 가방', buildBag(smS, smK, '2027-03-03').items.map(function (it) { return it.name; }).join(',') + '|' +
       buildBag(smS, smK, '2027-09-01').items.map(function (it) { return it.name; }).join(','), '국어 교과서|도복');
+    // R-104 바뀌는 시간표 만들기(app.js submitTerm 과 같은 차례): 지금 시간표를 깊게 복사해 2027-03-03(수)부터 넣고,
+    //        그 시간표의 수요일 1교시만 태권도로 고치면 그날 가방은 도복, 앞 주 수요일은 그대로 국어 교과서, 지금 시간표는 안 바뀐다
+    var tmK = { id: 'tm', week: JSON.parse(JSON.stringify(smA)) };
+    tmK.weeks = [{ from: '2027-03-03', week: JSON.parse(JSON.stringify(termWeek(tmK, ''))) }];
+    termWeek(tmK, '2027-03-03')[3].p[0] = 'tk';
+    var tmN = function (k) { return buildBag(smS, tmK, k).items.map(function (it) { return it.name; }).join(','); };
+    eq('새 학기 시간표로 바뀐 과목 가방', tmN('2027-02-24') + '|' + tmN('2027-03-03') + '|' + tmK.week[3].p[0], '국어 교과서|도복|kr');
     eq('다음 바뀔 시간표 날', nextWeekFrom(smK, '2027-03-02') + '|' + nextWeekFrom(smK, '2027-09-01'), '2027-09-01|');
     eq('쉬는 날 bagDate',bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings, obS, obK) + '|' + bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings), '2026-12-23|2026-12-24');
     if (typeof QR !== 'undefined') {
@@ -1710,11 +1752,11 @@ var Logic = (function () {
     toKey: toKey, fromKey: fromKey, addDays: addDays, dow: dow, validKey: validKey, placeOf: placeOf,
     holidayRange: holidayRange, holidayGroups: holidayGroups, spanDays: spanDays, HOLIDAY_MAX_DAYS: HOLIDAY_MAX_DAYS,
     isSchoolDay: isSchoolDay, nextSchoolDay: nextSchoolDay, prevSchoolDay: prevSchoolDay, bagDate: bagDate,
-    isBagDay: isBagDay, nextBagDay: nextBagDay, prevBagDay: prevBagDay, weekFor: weekFor, nextWeekFrom: nextWeekFrom,
+    isBagDay: isBagDay, nextBagDay: nextBagDay, prevBagDay: prevBagDay, weekFor: weekFor, termWeek: termWeek, nextWeekFrom: nextWeekFrom,
     label: label, shortLabel: shortLabel, relLabel: relLabel, dayLabel: dayLabel, shortDay: shortDay, nameI: nameI,
     buildBag: buildBag, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
     iconFor: iconFor, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, stickerDay: stickerDay, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,
-    missCounts: missCounts, upcoming: upcoming, buyText: buyText,setupSteps: setupSteps, gradeWeek: gradeWeek, parseWeekText: parseWeekText, defaultTimes: defaultTimes, periodTimes: periodTimes, checkTimes: checkTimes, lunchAfter: lunchAfter, MAX_P: MAX_P, shareText: shareText, doneText: doneText, teacherPack: teacherPack, teacherUnpack: teacherUnpack, mergeTeacher: mergeTeacher, familyPack: familyPack, familyUnpack: familyUnpack, mergeFamily: mergeFamily, remindIcs: remindIcs, selfTest: selfTest, findPack: findPack, norm: norm, splitQty: splitQty,
+    missCounts: missCounts, upcoming: upcoming, buyText: buyText,setupSteps: setupSteps, gradeWeek: gradeWeek, parseWeekText: parseWeekText, defaultTimes: defaultTimes, periodTimes: periodTimes, checkTimes: checkTimes, lunchAfter: lunchAfter, nowPeriod: nowPeriod, periodDone: periodDone, MAX_P: MAX_P, shareText: shareText, doneText: doneText, teacherPack: teacherPack, teacherUnpack: teacherUnpack, mergeTeacher: mergeTeacher, familyPack: familyPack, familyUnpack: familyUnpack, mergeFamily: mergeFamily, remindIcs: remindIcs, selfTest: selfTest, findPack: findPack, norm: norm, splitQty: splitQty,
     GROUPS: GROUPS, GROUP_NAME: GROUP_NAME
   };
 })();

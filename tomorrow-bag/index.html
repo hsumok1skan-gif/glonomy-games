@@ -158,6 +158,15 @@
       <label class="tpl-row" id="kid-template-row" for="kid-template"><input id="kid-template" type="checkbox" checked><span>학년 기본 시간표로 채우기</span></label>
       <div id="kid-tpl-preview" class="tpl-preview" role="group" aria-hidden="true" style="display:none"></div>
       <div id="kid-tpl-pick" class="chips one-line" role="group" hidden></div>
+      <!-- R-105: 받은 반 시간표 글을 붙여 미리 보기 칸에 덮는다 (app.js tpl-paste-open · tpl-paste, Logic.parseWeekText). 체크가 꺼졌거나 고치기 모드면 숨김 -->
+      <button class="btn wide tpl-paste-open" id="kid-tpl-paste-open" type="button" data-act="tpl-paste-open" aria-expanded="false" aria-controls="kid-tpl-paste-row">받은 시간표 글로 채우기</button>
+      <div id="kid-tpl-paste-row" hidden>
+        <div class="row paste-row">
+          <textarea id="kid-tpl-paste" class="kid-tpl-paste" rows="2" maxlength="2000" placeholder="월: 국어, 수학, 통합&#10;화: 국어, 체육, 음악" aria-label="받은 시간표 글"></textarea>
+          <button class="btn" type="button" data-act="tpl-paste">채우기</button>
+        </div>
+        <div class="err" id="kid-tpl-paste-err"></div>
+      </div>
     </div>
     <div id="kid-step-2">
       <!-- 새 아이일 때만: 방과후와 요일·데리러 갈 사람을 골라 두면 저장할 때 그 요일 방과후로 넣는다 (여러 곳이면 하나씩 더한다) -->
@@ -241,6 +250,20 @@
       <button class="btn main" type="button" data-act="week-parse">시간표 채우기</button>
     </div>
   </div>
+</div>
+
+<!-- R-104 바뀌는 시간표: 고른 날부터 쓸 시간표를 지금 보는 시간표를 본떠 만들고, 시간표 탭에서 그 시간표를 고친다 -->
+<div id="sheet-term" class="dim" data-sheet="1" aria-hidden="true">
+  <form class="sheet" id="form-term" role="dialog" aria-label="바뀌는 시간표 미리 넣기">
+    <div class="grab"></div>
+    <div class="sheet-head"><h2>바뀌는 시간표</h2><button class="icon-btn" type="button" data-act="close" aria-label="닫기">✕</button></div>
+    <p class="tiny">다음 학기나 '다음 주부터 바뀌는 시간표'를 미리 넣어 두면, 그날부터 가방이 새 시간표로 챙겨요.</p>
+    <label class="f" for="term-from">언제부터</label>
+    <input id="term-from" type="date">
+    <div class="err" id="term-err"></div>
+    <p class="tiny" id="term-base">지금 보는 시간표를 그대로 본떠 만들어요. 만든 뒤 바뀐 칸만 고치세요.</p>
+    <button class="btn main wide" type="submit" style="margin-top:12px">만들고 고치기</button>
+  </form>
 </div>
 
 <!-- 요일 방과후 목록 (시간표 방과후 칸에 방과후가 있을 때 누르면) -->

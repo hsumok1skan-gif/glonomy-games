@@ -4,6 +4,7 @@
   var S = null;                 // 저장되는 데이터
   var V = {                     // 화면 상태 (저장하지 않음)
     screen: 'bag', offset: 0, pg: {}, kidMode: false, cal: null,
+    term: '',                                              // R-104 시간표 탭에서 고른 학기 시간표 시작 날 ('' = 지금)
     noteQ: '', noteCat: 'all', noteSort: 'base',          // 알림장 준비물 찾기·거르기·순서
     noteMore: false,                                       // 알림장 '더 찾기' 펼침 (열 때마다 접힘)
     cell: null, after: null, day: null, note: null, pack: null, eventPick: null, kidEdit: null, teach: null,
@@ -108,7 +109,7 @@
     if (UI.isOpen('sheet-guard')) UI.renderGuards(S);
     if (UI.isOpen('sheet-days')) UI.renderDays(S, t);
     if (UI.isOpen('sheet-daily')) UI.renderDaily(S, dScopeKid() ? V.dscope : null);
-    if (UI.isOpen('sheet-day') && kid && V.day) UI.renderDay(S, kid, V.day);
+    if (UI.isOpen('sheet-day') && kid && V.day) UI.renderDay(S, kid, V.day, viewWeek(kid));
     if (UI.isOpen('sheet-cal') && V.cal) UI.renderCal(S, kid, V.cal);
     if (UI.isOpen('sheet-look')) UI.renderLook(S);
   }
@@ -259,6 +260,9 @@
     $('kid-template-row').style.display = k ? 'none' : '';   // 고치기 모드에서는 이미 채운 칸을 건드리지 않는다
     V.tplEdits = {};                                          // 미리 보기에서 고친 칸은 열 때마다 비운다
     V.tplCell = null;
+    V.tplPaste = false;                                       // R-105 글 칸은 닫고 비워서 연다
+    $('kid-tpl-paste').value = '';
+    UI.clearErr('kid-tpl-paste', 'kid-tpl-paste-err');
     renderTpl();                                              // 새 아이면 채워질 표를 미리 보여 준다
     // 방과후 고르기도 새 아이일 때만 (고치기는 시간표 탭의 방과후 칸에서)
     V.kidAfter = k ? null : { pack: null, days: [], who: '', list: [] };
@@ -458,6 +462,48 @@
     if (!tplOn()) V.tplCell = null;
     UI.renderTplPreview(S, grade, tplOn(), V.tplEdits, V.tplCell);
     UI.renderTplPick(S, grade, V.tplEdits, V.tplCell);
+    // R-105 받은 시간표 글 붙이기: 체크가 꺼졌거나 고치기 모드면 버튼·글 칸을 모두 숨긴다
+    var on = tplOn();
+    if (!on) V.tplPaste = false;
+    var ob = $('kid-tpl-paste-open');
+    ob.hidden = !on;
+    ob.setAttribute('aria-expanded', String(!!(on && V.tplPaste)));
+    $('kid-tpl-paste-row').hidden = !(on && V.tplPaste);
+  }
+  // R-105 '받은 시간표 글로 채우기' 버튼: 글 칸을 열고 닫는다 (열 때 글 칸에 포커스)
+  function tplPasteOpen() {
+    if (!tplOn()) return;
+    V.tplPaste = !V.tplPaste;
+    UI.clearErr('kid-tpl-paste', 'kid-tpl-paste-err');
+    renderTpl();
+    if (V.tplPaste) $('kid-tpl-paste').focus();
+  }
+  // R-105 글을 Logic.parseWeekText 로 읽어, 글에 있는 요일 칸을 미리 보기의 고친 칸(V.tplEdits)으로 덮는다
+  // 그 요일은 학년 교시 수만큼 채우고 글보다 남는 교시는 빈 칸. 글에 없는 요일은 기본 시간표 그대로. 저장할 때 submitKid 가 덮는다
+  function tplPaste() {
+    if (!tplOn()) return;
+    var txt = String($('kid-tpl-paste').value || '').slice(0, 2000);
+    var w = Logic.parseWeekText(txt, S.packs);
+    if (!w) return UI.fieldErr('kid-tpl-paste', 'kid-tpl-paste-err', '요일 줄(예: 월: 국어, 수학)에서 과목을 찾지 못했어요.');
+    UI.clearErr('kid-tpl-paste', 'kid-tpl-paste-err');
+    var np = S.settings.gradeP[V.kidGrade || 1] || 6, days = [], filled = 0;
+    if (!V.tplEdits) V.tplEdits = {};
+    for (var d = 1; d <= 5; d++) {
+      if (!w[d].length) continue;
+      days.push(DATA.DOW[d]);
+      for (var i = 0; i < np; i++) {
+        var id = i < w[d].length ? w[d][i] : null;
+        if (id && !Logic.findPack(S.packs, id)) id = null;
+        if (id) filled++;
+        V.tplEdits[d + '-' + i] = id;
+      }
+    }
+    V.tplCell = null;
+    V.tplPaste = false;
+    $('kid-tpl-paste').value = '';
+    renderTpl();
+    $('kid-tpl-paste-open').focus();
+    UI.toast(days.join('·') + '요일 ' + filled + '칸을 글대로 채웠어요. 칸을 눌러 더 고칠 수 있어요');
   }
   function tplFocus(c) {
     var b = c && document.querySelector('#kid-tpl-preview [data-d="' + c.d + '"][data-i="' + c.i + '"]');
@@ -1330,7 +1376,7 @@
     var kid = curKid();
     if (V.cell && V.cell.bag) return setCellFromBag(kid, packId);
     rememberUndo();
-    kid.week[V.cell.d].p[V.cell.i] = packId;
+    viewWeek(kid)[V.cell.d].p[V.cell.i] = packId;   // R-104 고르고 있는 학기 시간표
     save();
     var d = V.cell.d, i = V.cell.i;
     nextCell(kid);
@@ -1344,13 +1390,71 @@
     var from = V.cell.d;
     askConfirm(DATA.DOW[from] + '요일 시간표를 ' + DATA.DOW[to] + '요일에 덮어쓸까요? (방과후는 그대로예요)', '덮어쓰기', function () {
       rememberUndo();
-      kid.week[to].p = kid.week[from].p.slice();
+      var wk = viewWeek(kid);
+      wk[to].p = wk[from].p.slice();
       save();
       UI.closeSheet('sheet-cell');
       renderAll();
       UI.toast(DATA.DOW[to] + '요일에 복사했어요', true);
     });
   }
+  // ---- R-104 바뀌는 시간표: kid.weeks 에 { from, week } 를 미리 넣고, 시간표 탭에서 칩으로 골라 고친다 ----
+  // 시간표 탭에서 보고 고치는 시간표 (V.term = 고른 시작 날, '' 이면 지금 kid.week)
+  function viewWeek(kid) { return Logic.termWeek(kid, V.term); }
+  function openTerm() {
+    var kid = curKid();
+    if (!kid) return UI.toast('아이를 먼저 알려 주세요');
+    V.term = Logic.termWeek(kid, V.term) === kid.week ? '' : V.term;
+    V.termNew = true;
+    var inp = $('term-from');
+    inp.min = Logic.addDays(todayKey(), 1);   // 오늘 뒤만
+    inp.value = '';
+    $('term-base').textContent = (V.term ? Logic.shortLabel(V.term) + '부터 쓰는' : '지금') + ' 시간표를 그대로 본떠 만들어요. 만든 뒤 바뀐 칸만 고치세요.';
+    UI.clearErr('term-from', 'term-err');
+    openSheet('sheet-term');
+  }
+  function submitTerm() {
+    var kid = curKid();
+    if (!kid) return;
+    var from = $('term-from').value;
+    if (!from || !Logic.validKey(from)) return UI.fieldErr('term-from', 'term-err', '새 시간표를 쓰기 시작할 날을 골라 주세요.');
+    if (from <= todayKey()) return UI.fieldErr('term-from', 'term-err', '내일부터 고를 수 있어요. 오늘 바뀌면 지금 시간표를 고치세요.');
+    var has = Array.isArray(kid.weeks) && kid.weeks.some(function (e) { return e && e.from === from; });
+    if (has) return UI.fieldErr('term-from', 'term-err', Logic.shortLabel(from) + '부터 쓰는 시간표가 이미 있어요. 위 칩에서 골라 고치세요.');
+    rememberUndo();
+    var copy = JSON.parse(JSON.stringify(viewWeek(kid)));   // 지금 보는 시간표의 깊은 복사
+    if (!Array.isArray(kid.weeks)) kid.weeks = [];
+    kid.weeks.push({ from: from, week: copy });
+    kid.weeks.sort(function (a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
+    V.term = from;
+    save();
+    UI.closeSheet('sheet-term');
+    renderAll();
+    go('week');
+    UI.toast(Logic.shortLabel(from) + '부터 쓸 시간표를 만들었어요. 바뀐 칸을 눌러 고치세요', true);
+  }
+  function pickTerm(b) {
+    var kid = curKid();
+    if (!kid) return;
+    var from = b.getAttribute('data-from') || '';
+    V.term = from && Logic.termWeek(kid, from) !== kid.week ? from : '';
+    renderAll();
+  }
+  function deleteTerm(b) {
+    var kid = curKid();
+    var from = b.getAttribute('data-from') || '';
+    if (!kid || !from || !Array.isArray(kid.weeks)) return;
+    askConfirm(Logic.shortLabel(from) + '부터 쓰는 시간표를 지울까요? 그날부터도 지금 시간표로 가방을 챙겨요.', '지우기', function () {
+      rememberUndo();
+      kid.weeks = kid.weeks.filter(function (e) { return e.from !== from; });
+      if (!kid.weeks.length) delete kid.weeks;
+      V.term = '';
+      save();
+      renderAll();
+      UI.toast('지웠어요', true);
+    });
+  }
+
   // ---- 받은 시간표 글 붙여 넣기: 글에 있는 요일만 바꾸고 방과후는 그대로. 칸은 kid.periods 길이로 자르고 모자라면 빈 칸 ----
   function openWeekPaste() {
     if (!curKid()) return UI.toast('아이를 먼저 알려 주세요');
@@ -1370,7 +1474,7 @@
     for (var d = 1; d <= 5; d++) if (w[d].length) days.push(DATA.DOW[d]);
     askConfirm(Logic.nameI(kid.name) + ' 시간표의 ' + days.join('·') + '요일을 이 글대로 바꿀까요? (방과후는 그대로예요)', '바꾸기', function () {
       rememberUndo();
-      var filled = 0;
+      var filled = 0, wk = viewWeek(kid);   // R-104 고르고 있는 학기 시간표를 채운다
       for (var e = 1; e <= 5; e++) {
         if (!w[e].length) continue;
         var p = [];
@@ -1380,7 +1484,7 @@
           if (id) filled++;
           p.push(id || null);
         }
-        kid.week[e].p = p;
+        wk[e].p = p;
       }
       save();
       UI.closeSheet('sheet-weekpaste');
@@ -1391,17 +1495,27 @@
   }
 
   // ---- 교시 시간: 교시마다 시작·끝 시각과 학년별 교시 수 (설정 → 교시 시간) ----
+  // R-104 아이의 모든 시간표 (지금 + 미리 넣어 둔 학기 시간표)
+  function allWeeks(kid) {
+    var list = [kid.week];
+    if (Array.isArray(kid.weeks)) kid.weeks.forEach(function (e) { if (e && e.week) list.push(e.week); });
+    return list;
+  }
   function lostCells(kid, n) {
     var lost = 0;
-    for (var d = 1; d <= 5; d++) kid.week[d].p.slice(n).forEach(function (x) { if (x) lost++; });
+    allWeeks(kid).forEach(function (wk) {
+      for (var d = 1; d <= 5; d++) wk[d].p.slice(n).forEach(function (x) { if (x) lost++; });
+    });
     return lost;
   }
   function resizeKid(kid, n) {
-    for (var e = 1; e <= 5; e++) {
-      var p = kid.week[e].p;
-      while (p.length < n) p.push(null);
-      kid.week[e].p = p.slice(0, n);
-    }
+    allWeeks(kid).forEach(function (wk) {
+      for (var e = 1; e <= 5; e++) {
+        var p = wk[e].p;
+        while (p.length < n) p.push(null);
+        wk[e].p = p.slice(0, n);
+      }
+    });
     kid.periods = n;
   }
   // 학년마다 지금 교시 수: 그 학년 아이가 있으면 그 아이의 교시 수, 없으면 설정 값
@@ -1581,7 +1695,7 @@
     var kid = curKid();
     if (!kid) return;
     V.day = d;
-    UI.renderDay(S, kid, d);
+    UI.renderDay(S, kid, d, viewWeek(kid));
     openSheet('sheet-day');
   }
 
@@ -1593,7 +1707,7 @@
   function openAfter(d, id) {
     var kid = curKid();
     if (!kid) return UI.toast('아이를 먼저 알려 주세요');
-    var a = id ? kid.week[d].after.filter(function (x) { return x.id === id; })[0] : null;
+    var a = id ? viewWeek(kid)[d].after.filter(function (x) { return x.id === id; })[0] : null;
     V.after = { d: d, id: a ? a.id : null };
     $('after-title').textContent = DATA.DOW[d] + '요일 방과후 ' + (a ? '고치기' : '넣기');
     var h = '';
@@ -1615,7 +1729,7 @@
     var t = $('after-time').value;
     if (!/^\d{2}:\d{2}$/.test(t)) return UI.fieldErr('after-time', 'after-err', '시작 시각을 넣어 주세요.');
     if (t < '08:00' || t > '22:00') return UI.fieldErr('after-time', 'after-err', '오전 8시에서 밤 10시 사이로 넣어 주세요.');
-    var list = kid.week[V.after.d].after;
+    var list = viewWeek(kid)[V.after.d].after;   // R-104 고르고 있는 학기 시간표
     var clash = list.some(function (x) { return x.time === t && x.id !== V.after.id; });
     if (clash) return UI.fieldErr('after-time', 'after-err', '같은 시각에 이미 다른 방과후가 있어요.');
     if (!V.after.id && list.length >= 6) return UI.fieldErr('after-pack', 'after-err', '한 요일에 방과후는 6개까지 넣을 수 있어요.');
@@ -1638,7 +1752,8 @@
     var d = V.after.d, id = V.after.id;
     askConfirm('이 방과후 일정을 지울까요?', '지우기', function () {
       rememberUndo();
-      kid.week[d].after = kid.week[d].after.filter(function (x) { return x.id !== id; });
+      var wk = viewWeek(kid);
+      wk[d].after = wk[d].after.filter(function (x) { return x.id !== id; });
       save();
       UI.closeSheet('sheet-after');
       renderAll();
@@ -1756,10 +1871,12 @@
   // 꾸러미를 지우거나 종류를 바꾸면 시간표·방과후에서 뺀다
   function detachPack(id) {
     S.kids.forEach(function (k) {
-      for (var d = 1; d <= 5; d++) {
-        k.week[d].p = k.week[d].p.map(function (x) { return x === id ? null : x; });
-        k.week[d].after = k.week[d].after.filter(function (a) { return a.packId !== id; });
-      }
+      allWeeks(k).forEach(function (wk) {   // R-104 미리 넣어 둔 학기 시간표에서도 뺀다
+        for (var d = 1; d <= 5; d++) {
+          wk[d].p = wk[d].p.map(function (x) { return x === id ? null : x; });
+          wk[d].after = wk[d].after.filter(function (a) { return a.packId !== id; });
+        }
+      });
     });
     // 이날만 바꾼 칸도 빈 칸이 되지 않게, 그 꾸러미로 바꾼 것을 지운다
     Object.keys(S.dayEdits).forEach(function (ck) {
@@ -2269,7 +2386,7 @@
     'after-cell': function (b) {
       var kid = curKid(), d = +b.getAttribute('data-d');
       if (!kid) return;
-      if (kid.week[d].after.length) openDay(d); else openAfter(d, null);
+      if (viewWeek(kid)[d].after.length) openDay(d); else openAfter(d, null);
     },
     // R-85 다 챙겼어요 창의 큰 스티커를 눌러 이번 주 달력 그날 칸에 직접 붙인다 (한 번만)
     'sticker-stick': function () {
@@ -2280,7 +2397,7 @@
     // R-86 다 챙겼어요 창: 스티커 셋 중 하나 고르기
     'sticker-pick': function (b) { pickSticker(b); },
     'adult-confirm': adultConfirmTap,   // R-92 짧게 누르면 안내만. 확인은 onDown 의 900ms 길게 누르기
-    'kid-pick': function (b) { S.cur = b.getAttribute('data-id'); V.offset = 0; save(); renderAll(); },
+    'kid-pick': function (b) { S.cur = b.getAttribute('data-id'); V.offset = 0; V.term = ''; save(); renderAll(); },
     // 다 챙겼어요 창에서 동생(형) 가방으로 바로: 창을 닫고 그 아이로 바꿔 챙길 날 가방을 연다
     'next-kid-bag': function (b) {
       var id = b.getAttribute('data-id');
@@ -2393,6 +2510,8 @@
     'wear-toggle': function (b) { wearToggle(b.getAttribute('data-name')); },
     'tpl-cell': tplCell,
     'tpl-set': tplSet,
+    'tpl-paste-open': tplPasteOpen,
+    'tpl-paste': tplPaste,
     'stay-toggle': function (b) { stayToggle(b.getAttribute('data-name')); },
     'place-edit': function (b) { placeEdit(b.getAttribute('data-name')); },
     'place-save': function (b) { placeSave(b.getAttribute('data-name')); },
@@ -2453,6 +2572,9 @@
     'cell-copy': function () { UI.renderCopyRow(V.cell.d); },
     'cell-copy-to': function (b) { copyDay(+b.getAttribute('data-d')); },
     'week-paste-open': openWeekPaste,
+    'week-new-term': openTerm,
+    'week-term': pickTerm,
+    'week-term-del': deleteTerm,
     'week-parse': weekParse,
     'after-new': function (b) { openAfter(+b.getAttribute('data-d') || 1, null); },
     'after-edit': function (b) { openAfter(+b.getAttribute('data-d'), b.getAttribute('data-id')); },
@@ -2629,14 +2751,14 @@
     'note-add': 'note', 'note-item-del': 'note', 'note-supply': 'note', 'note-cat': 'note', 'note-q-clear': 'note', 'note-more': 'note', 'note-del': 'note', 'note-parse': 'note',
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
-    'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-after': 'after', 'form-event': 'kid',
+    'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-term': 'termNew', 'week-term': 'kid', 'week-term-del': 'kid', 'form-after': 'after', 'form-event': 'kid',
     'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid',
     'teach-add': 'teach', 'teach-item-del': 'teach', 'form-teacher': 'teach', 'teach-share': 'teach', 'teach-copy': 'teach', 'teach-edit': 'teach', 'family-share': 'family', 'family-copy': 'family',
     'times-default': 'times', 'form-times': 'times', 'help-step': 'help', 'kid-after-pack': 'kidAfter', 'kid-after-day': 'kidAfter', 'kid-after-who': 'kidAfter',
     'kid-next': 'kidAfter', 'kid-back': 'kidAfter', 'kid-skip': 'kidAfter', 'kid-after-add': 'kidAfter', 'kid-after-remove': 'kidAfter',
     'kid-after-custom': 'kidAfter', 'kid-after-new-add': 'kidAfter', 'kid-note-supply': 'kidAfter',
     'kid-after-who-custom': 'kidAfter', 'kid-after-who-add': 'kidAfter',
-    'tpl-cell': 'kidAfter', 'tpl-set': 'kidAfter'
+    'tpl-cell': 'kidAfter', 'tpl-set': 'kidAfter', 'tpl-paste-open': 'kidAfter', 'tpl-paste': 'kidAfter'
   };
   function ready(name) {
     var need = NEED[name];
@@ -2873,7 +2995,7 @@
 
   var FORMS = {
     'form-kid': kidSubmit, 'form-after': submitAfter, 'form-note': submitNote, 'form-pack': submitPack,
-    'form-event': submitEvent, 'form-backup': restore,
+    'form-event': submitEvent, 'form-backup': restore, 'form-term': submitTerm,
     'form-daily': function () { addDaily($('daily-add').value); },
     'form-rule': addRule,
     'form-guard': addGuardian, 'form-holiday': addHoliday, 'form-teacher': submitTeacher, 'form-times': submitTimes, 'form-edit': submitEdit, 'form-remind': submitRemind
@@ -2960,6 +3082,9 @@
       V.offset = 0;
       save();
       renderAll();
+    } else if (V.screen === 'week' && !document.hidden && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#week-root'))) {
+      // 키보드로 칸을 고르는 중이면 초점이 날아가지 않게 그 분은 건너뛴다
+      UI.renderWeek(S, V, curKid(), t);   // R-103 시간표가 열려 있으면 지금 교시 표시를 옮긴다
     }
     lastDay = t;
   }

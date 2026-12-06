@@ -1514,29 +1514,60 @@ var UI = (function () {
     if (bd < 1 || bd > 5) bd = 0;
     var bc = function (d) { return d === bd ? ' bagday' : ''; };
     var pt = Logic.periodTimes(S.settings);
+    // R-104 보고 고치는 시간표: V.term 이 kid.weeks 의 시작 날이면 그 학기 시간표, 아니면 지금(kid.week)
+    var wk = Logic.termWeek(kid, V.term);
+    var term = wk !== kid.week ? V.term : '';
     var h = '<div class="row head-row"><h1>' + esc(Logic.nameI(kid.name)) + ' 시간표</h1>' +
+      '<button class="btn small" type="button" data-act="week-new-term" aria-label="정한 날부터 바뀌는 시간표 미리 넣기">바뀌는 시간표</button>' +
       '<button class="btn small" type="button" data-act="week-paste-open" aria-label="받은 시간표 글 붙여 넣어 한 번에 채우기">글로 채우기</button></div>';
-    // R-101 미리 넣어 둔 학기 시간표가 곧 바뀌면 알린다 (가방은 그날부터 저절로 새 시간표를 쓴다)
-    var nf = Logic.nextWeekFrom(kid, todayKey);
-    if (nf) h += '<p class="tiny" role="note">' + esc(Logic.shortLabel(nf)) + '부터 미리 넣어 둔 새 시간표로 가방을 챙겨요.</p>';
+    // R-104 미리 넣어 둔 시간표 고르기: '지금' 칩 + 시작 날마다 칩. 고른 칩의 시간표를 아래 표에서 보고 고친다
+    var terms = Array.isArray(kid.weeks) ? kid.weeks.filter(function (e) { return e && Logic.validKey(e.from); }) : [];
+    if (terms.length) {
+      var used = Logic.weekFor(kid, todayKey);   // 오늘 가방이 쓰는 시간표
+      h += '<div class="chips one-line term-chips" role="group" aria-label="볼 시간표 고르기">' +
+        '<button class="chip' + (term ? '' : ' on') + '" type="button" data-act="week-term" data-from="" aria-pressed="' + !term + '"' +
+        (used === kid.week ? ' aria-label="지금 시간표, 오늘 가방이 쓰는 중"' : '') + '>지금</button>';
+      terms.forEach(function (e) {
+        var on = e.from === term;
+        h += '<button class="chip' + (on ? ' on' : '') + '" type="button" data-act="week-term" data-from="' + esc(e.from) + '" aria-pressed="' + on + '" aria-label="' +
+          esc(Logic.shortLabel(e.from)) + '부터 쓰는 시간표' + (used === e.week ? ', 오늘 가방이 쓰는 중' : '') + '">' + esc(Logic.shortLabel(e.from)) + '부터</button>';
+      });
+      // 고른 학기 시간표를 지우는 칩 (askConfirm 뒤 지운다)
+      if (term) h += '<button class="chip" type="button" data-act="week-term-del" data-from="' + esc(term) + '" aria-label="' + esc(Logic.shortLabel(term)) + '부터 쓰는 시간표 지우기">✕ 지우기</button>';
+      h += '</div>';
+    }
+    if (term) {
+      h += '<p class="tiny term-note" role="note">' + esc(Logic.shortLabel(term)) + '부터 쓰는 시간표를 고치고 있어요. 그날부터 가방이 이 시간표로 챙겨요.</p>';
+    } else {
+      // R-101 미리 넣어 둔 학기 시간표가 곧 바뀌면 알린다 (가방은 그날부터 저절로 새 시간표를 쓴다)
+      var nf = Logic.nextWeekFrom(kid, todayKey);
+      if (nf) h += '<p class="tiny" role="note">' + esc(Logic.shortLabel(nf)) + '부터 미리 넣어 둔 새 시간표로 가방을 챙겨요.</p>';
+    }
     h += '<div class="week" style="grid-template-rows:minmax(32px,auto) repeat(' + kid.periods + ', minmax(44px,1fr)) minmax(72px,auto)"><div class="corner"></div>';
     for (var d = 1; d <= 5; d++) h += '<div class="hd' + (d === tw ? ' today' : '') + bc(d) + '"' + (d === bd ? ' aria-label="' + DATA.DOW[d] + '요일, 가방 챙길 날"' : '') + '>' +
       DATA.DOW[d] + (d === bd ? '<span class="bd-tag" aria-hidden="true">가방</span>' : '') + '</div>';
+    // R-103 지금 교시: 오늘이 학교 가는 월~금이고 지금 시각이 그 교시 시작~끝 안이면 'now', 끝난 교시의 오늘 칸은 'past'
+    var nowD = new Date();
+    var inSchool = !term && tw >= 1 && tw <= 5 && Logic.isSchoolDay(todayKey, S.settings.holidays);   // R-104 미리 넣는 시간표를 볼 때는 지금 교시를 띄우지 않는다
+    var np = inSchool ? Logic.nowPeriod(pt, kid.periods, nowD) : -1;
     for (var i = 0; i < kid.periods; i++) {
       var t = pt[i] || ['', ''];
-      h += '<div class="pn"><b>' + (i + 1) + '교시</b><span class="tm">' + t[0] + '<br>~' + t[1] + '</span></div>';
+      var isNow = i === np, isPast = inSchool && !isNow && Logic.periodDone(pt, i, nowD);
+      h += '<div class="pn' + (isNow ? ' now' : '') + '"><b>' + (i + 1) + '교시</b>' +
+        (isNow ? '<span class="now-tag">지금</span>' : '<span class="tm">' + t[0] + '<br>~' + t[1] + '</span>') + '</div>';
       for (var e = 1; e <= 5; e++) {
-        var pk = kid.week[e].p[i] ? Logic.findPack(S.packs, kid.week[e].p[i]) : null;
-        h += '<button class="cell' + (pk ? ' full' : '') + bc(e) + '" type="button" data-act="cell" data-d="' + e + '" data-i="' + i + '" id="cell-' + e + '-' + i + '"' +
-          (pk ? ' style="--c:var(' + cellColor(pk) + ')"' : '') + ' aria-label="' +
-          DATA.DOW[e] + '요일 ' + (i + 1) + '교시 ' + (pk ? esc(pk.name) : '빈 칸') + '">' +
+        var pk = wk[e].p[i] ? Logic.findPack(S.packs, wk[e].p[i]) : null;
+        var nc = e === tw ? (isNow ? ' now' : (isPast ? ' past' : '')) : '';
+        h += '<button class="cell' + (pk ? ' full' : '') + bc(e) + nc + '" type="button" data-act="cell" data-d="' + e + '" data-i="' + i + '" id="cell-' + e + '-' + i + '"' +
+          (pk ? ' style="--c:var(' + cellColor(pk) + ')"' : '') + (nc === ' now' ? ' aria-current="time"' : '') + ' aria-label="' +
+          DATA.DOW[e] + '요일 ' + (i + 1) + '교시 ' + (pk ? esc(pk.name) : '빈 칸') + (nc === ' now' ? ', 지금 수업' : (nc === ' past' ? ', 끝난 수업' : '')) + '">' +
           (pk ? '<span class="ic" aria-hidden="true">' + packPic(pk) + '</span><span class="sn">' + esc(shortName(pk)) + '</span>' : '+') + '</button>';
       }
     }
     // 방과후 줄: 요일마다 학원 이름 · 시작 시각 · 데리러 갈 사람 (여러 개면 칸 안에서 줄을 나눈다)
     h += '<div class="pn after-lab"><b>방과후</b></div>';
     for (var w = 1; w <= 5; w++) {
-      var af = sortAfter(kid.week[w].after);
+      var af = sortAfter(wk[w].after);
       var lines = '', label = DATA.DOW[w] + '요일 방과후 ';
       af.slice(0, 3).forEach(function (a) {
         var p = Logic.findPack(S.packs, a.packId);
@@ -1554,9 +1585,9 @@ var UI = (function () {
   }
 
   // 요일 방과후 시트 (방과후가 있는 칸을 누르면)
-  function renderDay(S, kid, d) {
+  function renderDay(S, kid, d, week) {
     $('day-title').textContent = DATA.DOW[d] + '요일 방과후';
-    var af = sortAfter(kid.week[d].after);
+    var af = sortAfter((week || kid.week)[d].after);   // R-104 시간표 탭에서 고르고 있는 학기 시간표
     var h = '';
     af.slice(0, 6).forEach(function (a) {
       var p = Logic.findPack(S.packs, a.packId);
@@ -1619,7 +1650,7 @@ var UI = (function () {
   function renderCellSheet(S, V, kid) {
     var c = V.cell;
     $('cell-title').textContent = (c.bag ? Logic.shortLabel(c.k) : DATA.DOW[c.d] + '요일') + ' ' + (c.i + 1) + '교시';
-    var cur = (c.bag ? Logic.weekFor(kid, c.k) : kid.week)[c.d].p[c.i];   // R-101 가방에서 열면 그날 쓰는 학기 시간표
+    var cur = (c.bag ? Logic.weekFor(kid, c.k) : Logic.termWeek(kid, V.term))[c.d].p[c.i];   // R-104 시간표 탭이면 고르고 있는 학기 시간표   // R-101 가방에서 열면 그날 쓰는 학기 시간표
     // 가방 화면 수업 줄에서 열었을 때만: 매주(시간표) / 이날만(dayEdits) 고르기. 시간표 탭에서 열면 숨기고 다음 칸으로 넘어간다
     var scope = $('cell-scope');
     scope.style.display = c.bag ? '' : 'none';
