@@ -1169,7 +1169,7 @@ var Logic = (function () {
     var kid = state.kids.filter(function (x) { return !x.sample && x.name === f.name; })[0] || null;
     var isNew = !kid;
     if (isNew) {
-      kid = { id: newId('k'), name: f.name, grade: f.grade, periods: f.periods, week: week, avatar: 0 };
+      kid = { id: newId('k'), name: f.name, grade: f.grade, periods: f.periods, week: week, avatar: 0, bagColor: '--accent' };
       state.kids.push(kid);
     } else {
       kid.grade = f.grade;
@@ -1455,6 +1455,7 @@ var Logic = (function () {
     eq('며칠 뒤 준비물 첫 날', up.length ? up[0].date : '', '2026-10-28');
     eq('살 것 글', buyText(['휴지 심 2개', ' 돗자리 ', '휴지  심 2개', '']), '사 둘 것: 휴지 심 2개, 돗자리');
     eq('살 것 없으면 빈 글', buyText([]), '');
+    eq('다 떨어졌어요로 담은 같은 이름은 한 번만', buyText(['풀', 'Glue', ' 풀 ', 'glue', '색종이']), '사 둘 것: 풀, Glue, 색종이');
     // 7-2) 처음 설정 단계: 칸 4개·방과후 1개·체크 1회면 2/3, 칸을 5개로 채우면 셋 다
     var sw = { 1: { p: ['a', 'b', 'c', null], after: [{ id: 'a1' }] }, 2: { p: ['d', null, null, null], after: [] }, 3: { p: [null, null, null, null], after: [] }, 4: { p: [null, null, null, null], after: [] }, 5: { p: [null, null, null, null], after: [] } };
     var sst = { notes: [], checks: { 'k|2026-10-26': ['물병'] }, history: [] };

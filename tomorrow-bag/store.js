@@ -2,6 +2,8 @@
 var Store = (function () {
   var KEY = 'tomorrowbag.v1';
   var MAX_NAME = 30;
+  // R-106 아이마다 고르는 가방 색: style.css :root 색 변수 이름만 (새 # 색 코드 없음). 첫 값이 기본
+  var BAG_COLORS = ['--accent', '--sub', '--gold', '--violet', '--ok', '--accent-deep'];
 
   function uid(p) {
     return (p || 'x') + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
@@ -169,6 +171,8 @@ var Store = (function () {
     d.kids.forEach(function (k) {
       // 아이 얼굴(DATA.STICKERS 번호 0~11): 정수가 아니거나 범위 밖이면 0(반짝 별)
       if (!(typeof k.avatar === 'number' && k.avatar % 1 === 0 && k.avatar >= 0 && k.avatar <= 11)) k.avatar = 0;
+      // R-106 가방 색(:root 색 변수 이름 6개 중 하나): 목록 밖이면 '--accent'
+      if (BAG_COLORS.indexOf(k.bagColor) < 0) k.bagColor = '--accent';
       if (!k.week) k.week = emptyWeek(k.periods || 6);
       for (var i = 1; i <= 5; i++) {
         if (!k.week[i]) k.week[i] = { p: [], after: [] };
@@ -303,6 +307,7 @@ var Store = (function () {
 
   return {
     load: load, save: save, clear: clear, defaults: defaults, emptyWeek: emptyWeek,
-    exportText: exportText, parseImport: parseImport, validate: validate, uid: uid, MAX_NAME: MAX_NAME
+    exportText: exportText, parseImport: parseImport, validate: validate, uid: uid, MAX_NAME: MAX_NAME,
+    BAG_COLORS: BAG_COLORS
   };
 })();

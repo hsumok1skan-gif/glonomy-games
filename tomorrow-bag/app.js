@@ -255,6 +255,14 @@
       for (var ai = 0; ai < DATA.STICKERS.length; ai++) if (used.indexOf(ai) < 0) { V.kidAva = ai; break; }
     }
     UI.renderKidAvatars(V.kidAva);
+    // R-106 가방 색: 고치기는 그 아이 색, 새 아이는 다른 아이가 아직 안 쓴 첫 색(다 쓰면 '--accent')
+    if (k) V.kidBag = Store.BAG_COLORS.indexOf(k.bagColor) >= 0 ? k.bagColor : '--accent';
+    else {
+      var usedC = S.kids.filter(function (x) { return !x.sample; }).map(function (x) { return x.bagColor; });
+      V.kidBag = '--accent';
+      for (var ci = 0; ci < Store.BAG_COLORS.length; ci++) if (usedC.indexOf(Store.BAG_COLORS[ci]) < 0) { V.kidBag = Store.BAG_COLORS[ci]; break; }
+    }
+    UI.renderKidBagColors(V.kidBag);
     $('kid-del').style.display = k ? '' : 'none';
     $('kid-template').checked = !k;
     $('kid-template-row').style.display = k ? 'none' : '';   // 고치기 모드에서는 이미 채운 칸을 건드리지 않는다
@@ -457,6 +465,14 @@
     var nb = document.querySelector('#kid-grades [data-g="' + g + '"]');
     if (nb) nb.focus();
   }
+  // 가방 색 칩 고르기 (R-106). 목록 밖 값은 받지 않는다
+  function pickKidBag(c) {
+    if (Store.BAG_COLORS.indexOf(c) < 0) return;
+    V.kidBag = c;
+    UI.renderKidBagColors(c);
+    var nb = document.querySelector('#kid-bagcolors [data-c="' + c + '"]');
+    if (nb) nb.focus();
+  }
   function renderTpl() {
     var grade = V.kidGrade || 1;
     if (!tplOn()) V.tplCell = null;
@@ -546,10 +562,11 @@
     S.kids.forEach(function (x) { if (x.id === V.kidEdit) k = x; });
     var filled = false;
     var ava = V.kidAva >= 0 && V.kidAva <= 11 && V.kidAva % 1 === 0 ? V.kidAva : 0;
-    if (k) { k.name = name; k.grade = grade; k.avatar = ava; }
+    var bagC = Store.BAG_COLORS.indexOf(V.kidBag) >= 0 ? V.kidBag : '--accent';   // R-106
+    if (k) { k.name = name; k.grade = grade; k.avatar = ava; k.bagColor = bagC; }
     else {
       var np = S.settings.gradeP[grade] || 6;   // 학년별 교시 수 (설정 → 교시 시간)
-      k = { id: Store.uid('k'), name: name, grade: grade, periods: np, week: Store.emptyWeek(np), avatar: ava };
+      k = { id: Store.uid('k'), name: name, grade: grade, periods: np, week: Store.emptyWeek(np), avatar: ava, bagColor: bagC };
       var tw = $('kid-template').checked ? Logic.gradeWeek(DATA.TIMETABLES, S.packs, grade, k.periods) : null;
       // 미리 보기에서 눌러 고친 칸을 기본 시간표 위에 덮는다 (교시 수 밖·지운 꾸러미는 버림)
       if (tw) Object.keys(V.tplEdits || {}).forEach(function (key) {
@@ -1058,7 +1075,7 @@
     var it = Logic.buildBag(S, kid, k).items.filter(function (x) { return x.name === name; })[0];
     if (!it) return;
     var where = placeOf(it.name);
-    UI.showBubble(btn, it, relWord(k), V.kidMode, where);
+    UI.showBubble(btn, it, relWord(k), V.kidMode, where, buyIndex(it.name) >= 0);
     if (!V.kidMode) seeHoldTip();   // 직접 길게 눌러 봤으면 알려 줄 필요가 없다
     else if (where) speak(it.name + topicJosa(it.name) + ' ' + where + '에 있어요');   // R-95 '리코더는 거실 서랍에 있어요' — 아이가 혼자 찾아 꺼내게
   }
@@ -1149,8 +1166,36 @@
     if (i >= 0) S.buy.splice(i, 1);
     else S.buy.push(t);
     save();
-    var kid = curKid();
-    if (kid) UI.renderUpcoming(S, kid, bagKey(), todayKey());
+    renderAll();   // 시트의 칩과 가방 화면의 '사 둘 것 n개' 칩을 함께 맞춘다
+  }
+  // R-107 살 것에서 그 이름의 자리 (norm·소문자로 비교, 없으면 -1)
+  function buyIndex(name) {
+    var low = Logic.norm(name).toLowerCase();
+    var i = -1;
+    if (!low || !Array.isArray(S.buy)) return -1;
+    S.buy.forEach(function (x, j) { if (i < 0 && Logic.norm(x).toLowerCase() === low) i = j; });
+    return i;
+  }
+  // R-107 가방 칸을 길게 눌러 '다 떨어졌어요': 살 것에 넣는다 (이미 있으면 뺀다). 되돌리기 토스트
+  function buyMark(name) {
+    if (!curKid() || V.kidMode) return;
+    var t = Logic.norm(name);
+    if (!t) return;
+    if (!Array.isArray(S.buy)) S.buy = [];
+    rememberUndo();
+    var i = buyIndex(t);
+    if (i >= 0) S.buy.splice(i, 1);
+    else S.buy.push(t);
+    save();
+    UI.hideBubble();
+    renderAll();
+    UI.toast(i >= 0 ? t + topicJosa(t) + ' 살 것에서 뺐어요' : t + topicJosa(t) + ' 살 것에 담았어요 (사 둘 것 ' + S.buy.length + '개)', true);
+  }
+  // R-107 가방 화면의 '사 둘 것 n개' 칩: 며칠 뒤 준비물 시트를 열어 살 것 줄·복사 버튼을 보인다
+  function buyOpen() {
+    openUpcoming();
+    var row = $('up-buy-now');
+    if (row && row.scrollIntoView) { try { row.scrollIntoView({ block: 'nearest' }); } catch (e) { /* 못 굴려도 보인다 */ } }
   }
   function buyCopy() {
     if (!S.buy.length) return UI.toast('살 것을 먼저 눌러 골라 주세요');
@@ -1161,8 +1206,7 @@
     rememberUndo();
     S.buy = [];
     save();
-    var kid = curKid();
-    if (kid) UI.renderUpcoming(S, kid, bagKey(), todayKey());
+    renderAll();
     UI.toast('살 것을 비웠어요', true);
   }
   function openCal() {
@@ -2315,7 +2359,7 @@
     af(1, 'a-tkd', '14:30', g[1] || ''); af(3, 'a-tkd', '14:30', g[1] || '');
     af(2, 'a-swim', '16:00', g[0] || ''); af(4, 'a-piano', '15:00', g[0] || ''); af(5, 'a-care', '13:30', '');
     var name = S.kids.some(function (k) { return k.name === '하윤'; }) ? '예시 하윤' : '하윤';
-    S.kids.push({ id: id, name: name, grade: 2, periods: 6, week: w, sample: true, avatar: 10 });
+    S.kids.push({ id: id, name: name, grade: 2, periods: 6, week: w, sample: true, avatar: 10, bagColor: '--accent' });
     S.cur = id;
     var hs = S.settings.holidays;
     var next = Logic.bagDate(now(), S.settings);
@@ -2440,6 +2484,8 @@
     // 학년 칩 (R-99): 한 번 누르면 고르고 바로 아래 기본 시간표 미리 보기를 새 학년으로 다시 그린다
     // NEED 에 넣지 않는다: 고치기 모드는 V.kidAfter 가 null 이라 'kidAfter' 로 막으면 학년을 못 바꾼다. 아이 시트가 열려 있을 때만 받는다
     'kid-grade': function (b) { if (b.closest('#form-kid')) pickKidGrade(+b.getAttribute('data-g')); },
+    // 가방 색 칩 (R-106): 고른 값은 V.kidBag, 저장은 submitKid 가 k.bagColor 로 (새 아이·고치기 모두)
+    'kid-bagcolor': function (b) { if (b.closest('#form-kid')) pickKidBag(b.getAttribute('data-c')); },
     'kid-del': deleteKid,
     'kid-next': kidNext,
     'kid-back': kidBack,
@@ -2539,6 +2585,8 @@
     'weekbag-open': openWeekBag,
     'weekbag-day': weekBagDay,
     'buy-toggle': function (b) { buyToggle(b.getAttribute('data-name')); },
+    'buy-mark': function (b) { buyMark(b.getAttribute('data-name')); },
+    'buy-open': buyOpen,
     'buy-copy': buyCopy,
     'buy-clear': buyClear,
     'cal-open': openCal,
@@ -2752,7 +2800,7 @@
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
     'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-term': 'termNew', 'week-term': 'kid', 'week-term-del': 'kid', 'form-after': 'after', 'form-event': 'kid',
-    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid',
+    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid',
     'teach-add': 'teach', 'teach-item-del': 'teach', 'form-teacher': 'teach', 'teach-share': 'teach', 'teach-copy': 'teach', 'teach-edit': 'teach', 'family-share': 'family', 'family-copy': 'family',
     'times-default': 'times', 'form-times': 'times', 'help-step': 'help', 'kid-after-pack': 'kidAfter', 'kid-after-day': 'kidAfter', 'kid-after-who': 'kidAfter',
     'kid-next': 'kidAfter', 'kid-back': 'kidAfter', 'kid-skip': 'kidAfter', 'kid-after-add': 'kidAfter', 'kid-after-remove': 'kidAfter',
@@ -3012,6 +3060,16 @@
       var gd = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
       if (gd) { e.preventDefault(); pickKidGrade(((V.kidGrade || 1) + gd + 5) % 6 + 1); return; }
     }
+    // 가방 색 칩 묶음(radiogroup): 방향 키로 옆 색 (R-106)
+    if (e.target && e.target.getAttribute && e.target.getAttribute('data-act') === 'kid-bagcolor') {
+      var cd = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (cd) {
+        e.preventDefault();
+        var cn = Store.BAG_COLORS.length, ci = Math.max(0, Store.BAG_COLORS.indexOf(V.kidBag));
+        pickKidBag(Store.BAG_COLORS[(ci + cd + cn) % cn]);
+        return;
+      }
+    }
     if (e.key === 'Enter' && e.target && e.target.id === 'note-add' && V.note) {
       e.preventDefault();
       if (noteAddItem(e.target.value) === true) e.target.value = '';
@@ -3121,6 +3179,20 @@
       if (darkMQ.addEventListener) darkMQ.addEventListener('change', applySettings);
       else if (darkMQ.addListener) darkMQ.addListener(applySettings);
     }
+    // R-108 휴대폰 글자판이 열리면 보이는 높이(visualViewport)가 줄어든다. 그 높이를 --vvh 로 넘겨 시트가 글자판 위까지만 서게 한다
+    var vv = window.visualViewport;
+    if (vv) {
+      var setVvh = function () { document.documentElement.style.setProperty('--vvh', vv.height + 'px'); };
+      vv.addEventListener('resize', setVvh);
+      vv.addEventListener('scroll', setVvh);
+      setVvh();
+    }
+    // R-108 시트 안 글 칸(#kid-name·#note-add 등)에 들어가면 그 칸이 시트 안에서 보이게 민다
+    document.addEventListener('focusin', function (e) {
+      var el = e.target;
+      if (!el || !el.closest || !el.matches || !el.matches('input, textarea, select') || !el.closest('.sheet')) return;
+      if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    });
     window.addEventListener('resize', placeTour);
     window.addEventListener('resize', function () { if (UI.isOpen('ov-welcome')) UI.fitWelcomeShots(); });
     window.addEventListener('hashchange', readTeachHash);

@@ -155,6 +155,9 @@
       <span class="f" id="kid-grades-lab" aria-hidden="true">학년</span>
       <!-- R-99: 학년은 한 번 누르는 칩 6개 (ui.js renderKidGrades, app.js 'kid-grade') — 기기 고르기 창이 미리 보기를 가리지 않는다 -->
       <div id="kid-grades" class="grade-chips" role="radiogroup" aria-label="학년"></div>
+      <!-- R-106: 아이마다 가방 색 6개 중 하나 (ui.js renderKidBagColors, app.js 'kid-bagcolor') — 형제 가방을 색으로 알아본다 -->
+      <span class="f" id="kid-bagcolors-lab" aria-hidden="true">가방 색</span>
+      <div id="kid-bagcolors" class="bagcolor-chips" role="radiogroup" aria-label="가방 색"></div>
       <label class="tpl-row" id="kid-template-row" for="kid-template"><input id="kid-template" type="checkbox" checked><span>학년 기본 시간표로 채우기</span></label>
       <div id="kid-tpl-preview" class="tpl-preview" role="group" aria-hidden="true" style="display:none"></div>
       <div id="kid-tpl-pick" class="chips one-line" role="group" hidden></div>
@@ -203,7 +206,7 @@
       <div class="tiny" id="kid-note-found" aria-live="polite"></div>
       <div class="err" id="kid-note-err"></div>
     </div>
-    <div class="row" style="margin-top:16px">
+    <div class="row sheet-foot" style="margin-top:16px">
       <button class="btn danger" type="button" id="kid-del" data-act="kid-del">지우기</button>
       <button class="btn" type="button" id="kid-back" data-act="kid-back">이전</button>
       <span class="spacer"></span>
@@ -245,7 +248,7 @@
     <textarea id="week-paste" rows="6" maxlength="2000" placeholder="월: 국어, 수학, 통합교과&#10;화: 국어, 체육, 음악&#10;수: …" aria-label="받은 시간표 글"></textarea>
     <div class="err" id="week-paste-err"></div>
     <p class="tiny">글에 있는 요일만 바꾸고, 방과후는 그대로 둬요. 못 알아본 과목은 빈 칸이 돼요.</p>
-    <div class="row" style="margin-top:12px">
+    <div class="row sheet-foot" style="margin-top:12px">
       <span class="spacer"></span>
       <button class="btn main" type="button" data-act="week-parse">시간표 채우기</button>
     </div>
@@ -346,7 +349,7 @@
       <div id="note-cats" class="band" role="group" aria-label="갈래"></div>
     </div>
     <div id="note-supplies" class="fill sup-area"></div>
-    <div class="row" style="margin-top:8px">
+    <div class="row sheet-foot" style="margin-top:8px">
       <button class="btn danger" type="button" id="note-del" data-act="note-del">지우기</button>
       <button class="btn" type="button" data-act="event-new">행사</button>
       <span class="spacer"></span>

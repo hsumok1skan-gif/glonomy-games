@@ -251,6 +251,9 @@ body.reduce .strip button.ls { transition: none; }
 .day-tag { flex: none; margin-left: 2px; padding: 0 5px; border-radius: 999px; font-size: var(--t-1); font-weight: 800; color: var(--on-accent); background: var(--accent); }
 .ml-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; border-color: var(--accent); background: var(--soft); font-weight: 700; }
 .ml-chip .it-ic { flex: none; width: 1.3em; height: 1.3em; color: var(--ink); }
+.buy-line-row { flex: none; display: flex; margin: 0 0 6px; }
+.buy-line { min-height: 44px; }
+.up-buy-now { margin-top: 10px; }
 .bag-btns { flex: none; display: flex; gap: 8px; }
 .bag-btns .big { flex: 1; }
 
@@ -378,7 +381,7 @@ body.reduce .check.coach { animation: none; box-shadow: 0 0 0 3px var(--accent);
 .bag-sheet { height: min(92dvh, 760px); padding: 0; background: transparent; position: relative; }
 .bag-top { flex: none; height: 64px; position: relative; }
 .bag-handle { position: absolute; left: 50%; top: 0; width: 120px; height: 40px; transform: translateX(-50%); }
-.bag-lid { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; background: var(--accent); border-radius: 28px 28px 0 0; display: flex; align-items: center; gap: 8px; padding: 0 18px; }
+.bag-lid { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; background: var(--bag, var(--accent)); border-radius: 28px 28px 0 0; display: flex; align-items: center; gap: 8px; padding: 0 18px; }
 .lid-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 /* 덮개의 진행 막대와 n/m: 도움말 그림은 id 를 떼므로 모양은 class 로, 움직임은 id 로 */
 .bs-bar { height: 7px; border-radius: 999px; overflow: hidden; background: var(--accent-deep); }
@@ -403,7 +406,7 @@ body.reduce #bs-count.bump { animation: none; }
 @keyframes cellIn { 0% { opacity: 0; transform: translateY(12px) scale(0.9); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
 body.reduce .bag-sheet.opening .mouth, body.reduce .bag-sheet.opening .check { animation: none; }
 body.reduce .mouth, body.reduce .bag-lid { animation: none !important; }
-.bag-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: var(--bg); padding: 10px var(--gap) calc(12px + env(safe-area-inset-bottom)); border-left: 6px solid var(--accent); border-right: 6px solid var(--accent); }
+.bag-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: var(--bg); padding: 10px var(--gap) calc(12px + env(safe-area-inset-bottom)); border-left: 6px solid var(--bag, var(--accent)); border-right: 6px solid var(--bag, var(--accent)); }   /* R-106 아이 가방 색 */
 .bag-body .sheet-head h2 { font-size: var(--t-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kid-btn[aria-pressed="true"] { background: var(--gold); color: var(--on-accent); border-color: var(--gold); }
 .bag-sheet.kid .adult-only { display: none; }
@@ -508,6 +511,11 @@ body.reduce .kid-ava.ava-hop, body.reduce .kid-ava.ava-party { animation: none; 
 .grade-chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 4px; }
 .grade-chips .chip { min-width: 0; min-height: 44px; padding: 6px 2px; text-align: center; font-size: var(--t-2); }
 @media (max-width: 379px) { .grade-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* R-106 가방 색 칩: 6개 한 줄(좁으면 3열), 칩마다 그 색 동그라미. 색은 :root 변수만 */
+.bagcolor-chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 4px; }
+.bagcolor-chips .chip { min-width: 0; min-height: 44px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: var(--t-1); }
+.bagcolor-chips .dot { width: 18px; height: 18px; border-radius: 50%; background: var(--bag, var(--accent)); box-shadow: 0 0 0 2px var(--surface); }
+@media (max-width: 379px) { .bagcolor-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .ava-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 4px; }
 .ava-chip { --c: var(--gold); min-width: 0; min-height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--line); padding: 4px; cursor: pointer; }
 .ava-chip .stk-pic { width: 30px; height: 30px; padding: 3px; box-sizing: content-box; border-radius: 50%; background: var(--c); }
@@ -819,7 +827,7 @@ body.reduce .tour-hole, body.reduce .tour-box { transition: none; }
 .dim.on { opacity: 1; pointer-events: auto; visibility: visible; transition: opacity var(--dur), visibility 0s; }
 .dim.center { align-items: center; padding: 16px; }
 .sheet {
-  width: 100%; max-width: 560px; max-height: 92vh; max-height: 92dvh; overflow: hidden;
+  width: 100%; max-width: 560px; max-height: 92vh; max-height: calc(var(--vvh, 100dvh) * 0.92); overflow: hidden;   /* R-108 --vvh: 글자판이 열리면 줄어든 보이는 높이 (app.js init 의 visualViewport) */
   display: flex; flex-direction: column;
   background: var(--bg);
   border-radius: 22px 22px 0 0;
@@ -917,8 +925,10 @@ textarea.kid-tpl-paste { min-height: 52px; height: 52px; max-height: 52px; resiz
 #kid-after-new { flex: 1; min-width: 0; }
 #kid-after-who-row { margin-top: 6px; }
 #kid-after-who-new { flex: 1; min-width: 0; }
-/* 키가 작은 휴대폰에서만 시트 안을 밀어 저장 버튼이 잘리지 않게 한다 */
-@media (max-height: 700px) { #form-kid { overflow-y: auto; } }
+/* R-108 화면 높이와 상관없이 시트 안을 밀 수 있게 해, 글자판이 열려 시트가 줄어도 다음·저장 버튼까지 닿게 한다 */
+#form-kid { overflow-y: auto; overscroll-behavior: contain; }
+/* R-108 시트의 주 버튼 줄은 스크롤해도 시트 아래에 붙어 있다 (아이 넣기·시간표 글·알림장) */
+.sheet-foot { position: sticky; bottom: 0; z-index: 1; background: var(--bg); padding-top: 6px; }
 .kid-after .f { display: block; font-size: var(--t-2); font-weight: 700; margin: 8px 0 4px; }
 .kid-after .f .tiny { font-weight: 400; }
 /* 아이 넣기 3단계 오늘 알림장 (R-63): 준비물 칩은 알림장 시트 칩과 같은 모양, 글 칸은 두 줄 높이로 작게 */
