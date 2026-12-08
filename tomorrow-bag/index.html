@@ -150,14 +150,18 @@
       <label class="f" for="kid-name">이름</label>
       <input id="kid-name" type="text" maxlength="40" autocomplete="off">
       <div class="err" id="kid-err"></div>
-      <div class="f" id="kid-avatars-lab">얼굴 <span class="tiny">(아이가 내 것을 알아봐요)</span></div>
-      <div id="kid-avatars" class="ava-grid" role="group" aria-labelledby="kid-avatars-lab"></div>
+      <!-- R-111: 얼굴·가방 색은 접어 둔다. 새 아이는 접힌 채로 열고(openKid), 안 쓴 첫 얼굴·색(V.kidAva·V.kidBag)으로 저장된다. 고치기는 펼쳐서 연다 -->
+      <details id="kid-look" class="kid-look">
+        <summary>얼굴 · 가방 색 (나중에 골라도 돼요)</summary>
+        <div class="f" id="kid-avatars-lab">얼굴 <span class="tiny">(아이가 내 것을 알아봐요)</span></div>
+        <div id="kid-avatars" class="ava-grid" role="group" aria-labelledby="kid-avatars-lab"></div>
+        <!-- R-106: 아이마다 가방 색 6개 중 하나 (ui.js renderKidBagColors, app.js 'kid-bagcolor') — 형제 가방을 색으로 알아본다 -->
+        <span class="f" id="kid-bagcolors-lab" aria-hidden="true">가방 색</span>
+        <div id="kid-bagcolors" class="bagcolor-chips" role="radiogroup" aria-label="가방 색"></div>
+      </details>
       <span class="f" id="kid-grades-lab" aria-hidden="true">학년</span>
       <!-- R-99: 학년은 한 번 누르는 칩 6개 (ui.js renderKidGrades, app.js 'kid-grade') — 기기 고르기 창이 미리 보기를 가리지 않는다 -->
       <div id="kid-grades" class="grade-chips" role="radiogroup" aria-label="학년"></div>
-      <!-- R-106: 아이마다 가방 색 6개 중 하나 (ui.js renderKidBagColors, app.js 'kid-bagcolor') — 형제 가방을 색으로 알아본다 -->
-      <span class="f" id="kid-bagcolors-lab" aria-hidden="true">가방 색</span>
-      <div id="kid-bagcolors" class="bagcolor-chips" role="radiogroup" aria-label="가방 색"></div>
       <label class="tpl-row" id="kid-template-row" for="kid-template"><input id="kid-template" type="checkbox" checked><span>학년 기본 시간표로 채우기</span></label>
       <div id="kid-tpl-preview" class="tpl-preview" role="group" aria-hidden="true" style="display:none"></div>
       <div id="kid-tpl-pick" class="chips one-line" role="group" hidden></div>

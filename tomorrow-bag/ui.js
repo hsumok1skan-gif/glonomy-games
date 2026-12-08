@@ -1038,6 +1038,7 @@ var UI = (function () {
     btn.classList.add('pop');
   }
 
+  // R-110 수업·방과후 물건(it.group 'class'·'after')이면 '꾸러미에서 빼기'(pack-item-out)도 (어른만)
   // 길게 누르면: 왜 필요한지 + '내일은 빼기' · '아침에 넣기'/'밤에 넣기' · '늘 학교에 둬요' (아이가 챙겨요일 때는 이유만)
   // R-95 place: 그 물건의 집 안 놓는 곳 (있으면 '📍 거실 서랍' 한 줄, 아이가 챙겨요에서도 보인다. '놓는 곳' 버튼은 어른만)
   // R-107 bought: 그 물건이 이미 살 것(S.buy)에 있으면 true → '살 것에서 빼기', 아니면 '다 떨어졌어요' (어른만)
@@ -1050,7 +1051,9 @@ var UI = (function () {
         '<button class="btn small" type="button" data-act="wear-toggle" data-name="' + esc(it.name) + '">' + (it.wear ? '가방에 넣어요' : '입고 가요') + '</button>' +
         '<button class="btn small" type="button" data-act="stay-toggle" data-name="' + esc(it.name) + '">' + (it.stay ? '학교에 두지 않아요' : '늘 학교에 둬요') + '</button>' +
         '<button class="btn small" type="button" data-act="place-edit" data-name="' + esc(it.name) + '">놓는 곳</button>' +
-        '<button class="btn small" type="button" data-act="buy-mark" data-name="' + esc(it.name) + '" aria-pressed="' + !!bought + '">' + (bought ? '살 것에서 빼기' : '다 떨어졌어요') + '</button>') +
+        '<button class="btn small" type="button" data-act="buy-mark" data-name="' + esc(it.name) + '" aria-pressed="' + !!bought + '">' + (bought ? '살 것에서 빼기' : '다 떨어졌어요') + '</button>' +
+        // R-110 수업·방과후 꾸러미에서 온 물건이면 그 꾸러미에서 아예 뺀다 (다음부터 안 나온다)
+        (it.group === 'class' || it.group === 'after' ? '<button class="btn small" type="button" data-act="pack-item-out" data-name="' + esc(it.name) + '">꾸러미에서 빼기</button>' : '')) +
       '<span class="tiny">' + esc(it.sources.join(' · ')) + '</span>';
     b.hidden = false;
     placeBubble(b, sheet, btn);
@@ -1160,7 +1163,7 @@ var UI = (function () {
     Store.BAG_COLORS.forEach(function (c) {
       var on = c === sel;
       h += '<button type="button" class="chip bagcolor-chip' + (on ? ' on' : '') + '" role="radio" data-act="kid-bagcolor" data-c="' + c + '" aria-checked="' + on + '" tabindex="' + (on ? 0 : -1) +
-        '" aria-label="' + BAG_COLOR_NAMES[c] + ' 가방" style="--bag:var(' + c + ')"><span class="dot" aria-hidden="true"></span>' + BAG_COLOR_NAMES[c] + '</button>';
+        '" aria-label="' + BAG_COLOR_NAMES[c] + ' 가방" style="--bag:var(' + c + ')"><span class="bc-dot" aria-hidden="true"></span>' + BAG_COLOR_NAMES[c] + '</button>';
     });
     $('kid-bagcolors').innerHTML = h;
   }

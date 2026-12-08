@@ -409,6 +409,36 @@ var Logic = (function () {
 
   function checkKey(kidId, k) { return kidId + '|' + k; }
 
+  // R-110 가방 칸의 '꾸러미에서 빼기': 그날 buildBag 에서 그 물건의 sources('n교시 이름'·'방과후 이름')에 든 꾸러미 가운데
+  // kind 가 subj/acad 이고 items 에 그 물건(Logic.norm·소문자, 수량 뗀 이름)이 있는 것 → 꾸러미 배열. 수업·방과후 물건이 아니면 []
+  function sameItem(x, key) {
+    var n = norm(x).toLowerCase();
+    return n === key || splitQty(x).base.toLowerCase() === key;
+  }
+  function itemPacks(state, kid, k, name) {
+    var it = buildBag(state, kid, k).items.filter(function (x) { return x.name === name; })[0];
+    if (!it || (it.group !== 'class' && it.group !== 'after')) return [];
+    var key = norm(name).toLowerCase(), used = [];
+    it.sources.forEach(function (src) {
+      var m = /^(?:\d+교시|방과후) (.+)$/.exec(src);
+      if (m && used.indexOf(m[1]) < 0) used.push(m[1]);
+    });
+    return (state.packs || []).filter(function (p) {
+      return p && (p.kind === 'subj' || p.kind === 'acad') && used.indexOf(p.name) >= 0 &&
+        (p.items || []).some(function (x) { return sameItem(x, key); });
+    });
+  }
+  // 그 꾸러미들의 items 에서 같은 이름을 지운다 → 지운 개수
+  function packItemOut(packs, name) {
+    var key = norm(name).toLowerCase(), n = 0;
+    (packs || []).forEach(function (p) {
+      var before = p.items.length;
+      p.items = p.items.filter(function (x) { return !sameItem(x, key); });
+      n += before - p.items.length;
+    });
+    return n;
+  }
+
   // 이번 주 누가 데리러 가나: fromKey 부터(학교 가는 날이 아니면 다음 학교 가는 날부터) 학교 가는 날 5일 동안
   // 모든 아이의 buildBag(...).pickups 가운데 쉬지 않는 것을 사람별로 모은다 → { 사람이름: [{date, time, kid, name}] }
   // who 가 '' 이면 '정하지 않음' 키. buildBag 이 dayEdits 를 보므로 이날만 바꾼 사람도 그대로 반영된다
@@ -1277,6 +1307,23 @@ var Logic = (function () {
     eq('알림장 물건 그림', bag.items[0].icon, '📝');
     eq('진행 고리', progress(st, kid, bag).pct, 29); // 2/7 = 28.6% → 29
     eq('물병 그림', bottle ? bottle.pic : '', 'bottle');
+    // 4-1b) R-110 '꾸러미에서 빼기': 꾸러미 items 에서 아예 지운다 (st 는 그대로 두고 사본으로)
+    var pst = JSON.parse(JSON.stringify(st));
+    pst.packs.forEach(function (p) { p.kind = p.id === 'C' ? 'acad' : 'subj'; });
+    eq('물병이 든 꾸러미 (체육·수영)', itemPacks(pst, kid, '2026-10-26', '물병').map(function (p) { return p.name; }).join('|'), '체육|수영');
+    eq('매일 물건은 꾸러미 없음', itemPacks(pst, kid, '2026-10-26', '필통').length, 0);
+    var pSw = JSON.parse(JSON.stringify(pst));
+    packItemOut(pSw.packs.filter(function (p) { return p.name === '수영'; }), '물병');
+    var bSw = buildBag(pSw, kid, '2026-10-26').items.filter(function (i) { return i.name === '물병'; })[0];
+    eq('수영 꾸러미에서 물병 빼면 출처 3개', bSw ? bSw.sources.length : 0, 3);
+    var pPe = JSON.parse(JSON.stringify(pst));
+    eq('체육 꾸러미에서 물병 지운 수', packItemOut(pPe.packs.filter(function (p) { return p.name === '체육'; }), '물병'), 1);
+    var bPe = buildBag(pPe, kid, '2026-10-26').items.filter(function (i) { return i.name === '물병'; })[0];
+    eq('체육 꾸러미에서 물병 빼면 출처 2개 (1·3교시 둘 다 빠짐)', bPe ? bPe.sources.length : 0, 2);
+    var pCl = JSON.parse(JSON.stringify(pst));
+    packItemOut(itemPacks(pCl, kid, '2026-10-26', '체육복'), '체육복');
+    eq('체육복 빼면 물건 수 1 줄어', buildBag(pCl, kid, '2026-10-26').items.length, 6);
+    eq('원래 꾸러미는 그대로', st.packs[0].items.length, 2);
     // 4-2) '내일은 빼기': 그날 가방에서만 뺀다 → 6개, 다른 날은 그대로
     st.skips = { 'k|2026-10-26': ['필통'] };
     eq('내일은 빼기 뒤 물건 수', buildBag(st, kid, '2026-10-26').items.length, 6);
@@ -1755,7 +1802,7 @@ var Logic = (function () {
     isSchoolDay: isSchoolDay, nextSchoolDay: nextSchoolDay, prevSchoolDay: prevSchoolDay, bagDate: bagDate,
     isBagDay: isBagDay, nextBagDay: nextBagDay, prevBagDay: prevBagDay, weekFor: weekFor, termWeek: termWeek, nextWeekFrom: nextWeekFrom,
     label: label, shortLabel: shortLabel, relLabel: relLabel, dayLabel: dayLabel, shortDay: shortDay, nameI: nameI,
-    buildBag: buildBag, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
+    buildBag: buildBag, itemPacks: itemPacks, packItemOut: packItemOut, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
     iconFor: iconFor, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, stickerDay: stickerDay, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,
     missCounts: missCounts, upcoming: upcoming, buyText: buyText,setupSteps: setupSteps, gradeWeek: gradeWeek, parseWeekText: parseWeekText, defaultTimes: defaultTimes, periodTimes: periodTimes, checkTimes: checkTimes, lunchAfter: lunchAfter, nowPeriod: nowPeriod, periodDone: periodDone, MAX_P: MAX_P, shareText: shareText, doneText: doneText, teacherPack: teacherPack, teacherUnpack: teacherUnpack, mergeTeacher: mergeTeacher, familyPack: familyPack, familyUnpack: familyUnpack, mergeFamily: mergeFamily, remindIcs: remindIcs, selfTest: selfTest, findPack: findPack, norm: norm, splitQty: splitQty,
     GROUPS: GROUPS, GROUP_NAME: GROUP_NAME
