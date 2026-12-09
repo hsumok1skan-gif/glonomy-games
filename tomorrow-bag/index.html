@@ -434,6 +434,16 @@
   </div>
 </div>
 
+<!-- R-113 요일 하교 데리러 갈 사람 고르기 -->
+<div id="sheet-homewho" class="dim" data-sheet="1" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-labelledby="homewho-title">
+    <div class="grab"></div>
+    <div class="sheet-head"><h2 id="homewho-title">하교 데리러 갈 사람</h2><button class="icon-btn" type="button" data-act="close" aria-label="닫기">✕</button></div>
+    <p class="tiny" id="homewho-sub"></p>
+    <div id="homewho-chips" class="chips" role="radiogroup" aria-labelledby="homewho-title"></div>
+  </div>
+</div>
+
 <!-- 쉬는 날·가방 날짜 -->
 <div id="sheet-days" class="dim" data-sheet="1" aria-hidden="true">
   <div class="sheet" role="dialog" aria-label="쉬는 날">
@@ -677,7 +687,7 @@
   </div>
 </div>
 
-<div id="toast" class="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button type="button" id="toast-undo" data-act="undo">되돌리기</button></div>
+<div id="toast" class="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button type="button" id="toast-undo" data-act="undo">되돌리기</button><button type="button" id="toast-draft" data-act="kid-draft-clear" style="display:none">처음부터</button></div>
 
 <script src="./data.js"></script>
 <script src="./store.js"></script>

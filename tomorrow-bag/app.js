@@ -107,6 +107,11 @@
     }
     if (UI.isOpen('sheet-kids')) UI.renderKidsSheet(S);
     if (UI.isOpen('sheet-guard')) UI.renderGuards(S);
+    // R-113 하교 사람 시트: 그 위에서 사람을 넣거나 빼면 칩을 다시 그린다
+    if (UI.isOpen('sheet-homewho')) {
+      if (kid && V.homeWho) UI.renderHomeWho(S, kid, V.homeWho.k, V.homeWho.d);
+      else UI.closeSheet('sheet-homewho');
+    }
     if (UI.isOpen('sheet-days')) UI.renderDays(S, t);
     if (UI.isOpen('sheet-daily')) UI.renderDaily(S, dScopeKid() ? V.dscope : null);
     if (UI.isOpen('sheet-day') && kid && V.day) UI.renderDay(S, kid, V.day, viewWeek(kid));
@@ -130,6 +135,7 @@
   // R-93 popClosing: 뒤로가기(popstate)로 닫는 중이면 기록이 이미 한 칸 빠졌으니 다시 back 하지 않는다
   var popClosing = false, popSkip = 0;
   function closeEl(el) {
+    if (el.id === 'sheet-kid' && !V.kidEdit) saveKidDraft();   // R-114 ✕·바깥·Esc·끌어내리기·뒤로가기로 닫아도 다음에 이어서
     UI.closeSheet(el.id);
     if (el.id === 'ov-confirm') confirmFn = null;
     if (el.id === 'sheet-bag') UI.hideBubble();
@@ -165,6 +171,7 @@
       if (e && e.state && e.state.sheet) { try { history.back(); } catch (x) { /* 그대로 */ } }
       return;
     }
+    if (!V.kidEdit && UI.isOpen('sheet-kid')) saveKidDraft();   // R-114 뒤로가기로 아이 넣기 시트를 닫기 전에 남긴다
     popClosing = true;
     var shut = false;
     try { shut = closeTop(); } finally { popClosing = false; }
@@ -291,11 +298,95 @@
     UI.clearErr('kid-note-paste', 'kid-note-err');
     if (!k) UI.renderKidNote(V.kidNote, S);
     UI.clearErr('kid-name', 'kid-err');
+    // R-114 새 아이: 닫기 전에 넣던 것이 남아 있으면 그 값과 단계로 이어서 연다
+    var dr = k ? null : loadKidDraft();
+    var step = 1;
+    if (dr) step = applyKidDraft(dr);
     // 새 아이는 이름을 넣기 전까지 '다음' 을 흐리게 막아 둔다 (빈 칸 오류를 먼저 띄우지 않는다)
-    $('kid-next').disabled = !k;
-    showKidStep(1);
+    $('kid-next').disabled = !k && !Logic.norm($('kid-name').value);
+    showKidStep(step);
     openSheet('sheet-kid');
-    if (!k) $('kid-name').focus();
+    if (dr) {
+      if (step === 1) $('kid-name').focus(); else $('kid-title').focus();
+      UI.toast('넣던 내용을 이어서 보여 줘요', 'draft');   // '처음부터'(kid-draft-clear) 버튼
+    }
+    else if (!k) $('kid-name').focus();
+  }
+
+  // ---- R-114 아이 넣기 중 닫아도 이어서: 새 아이 시트의 값을 기기 안(localStorage)에만 잠시 둔다 ----
+  var KID_DRAFT_KEY = 'tomorrowbag.kidDraft';
+  var KID_DRAFT_MS = 24 * 3600 * 1000;   // 24시간보다 오래된 것은 버린다
+  // 새 아이 시트가 열려 있을 때만 쓴다. 넣은 것이 하나도 없으면 지운다
+  function saveKidDraft() {
+    if (V.kidEdit || !V.kidAfter || !UI.isOpen('sheet-kid')) return false;
+    var ka = V.kidAfter;
+    var d = {
+      name: String($('kid-name').value || '').slice(0, 60),
+      grade: V.kidGrade || 1,
+      ava: V.kidAva || 0,
+      bag: V.kidBag || '--accent',
+      step: V.kidStep || 1,
+      tplEdits: V.tplEdits || {},
+      kidAfter: { pack: ka.pack || null, days: (ka.days || []).slice(), who: ka.who || '', time: $('kid-after-time').value || '15:00', list: (ka.list || []).slice(0, 40) },
+      kidNote: (V.kidNote || []).slice(0, 30),
+      notePaste: String($('kid-note-paste').value || '').slice(0, 1000),
+      at: Date.now()
+    };
+    var some = Logic.norm(d.name) || Object.keys(d.tplEdits).length || d.kidAfter.pack || d.kidAfter.list.length || d.kidNote.length || Logic.norm(d.notePaste);
+    if (!some) { clearKidDraft(); return false; }
+    try { localStorage.setItem(KID_DRAFT_KEY, JSON.stringify(d)); return true; }
+    catch (e) { return false; }   // 저장소가 없거나 가득 차도 시트는 그대로 돈다
+  }
+  // 읽어서 모양을 검사한다. 오래됐거나 깨졌으면 지우고 null
+  function loadKidDraft() {
+    var d = null;
+    try { d = JSON.parse(localStorage.getItem(KID_DRAFT_KEY) || 'null'); } catch (e) { d = null; }
+    if (!d || typeof d !== 'object' || typeof d.at !== 'number' || Date.now() - d.at > KID_DRAFT_MS) {
+      if (d) clearKidDraft();
+      return null;
+    }
+    return d;
+  }
+  function clearKidDraft() {
+    try { localStorage.removeItem(KID_DRAFT_KEY); } catch (e) { /* 저장소가 없어도 앱은 돈다 */ }
+  }
+  // 읽은 것을 시트 칸에 넣는다. 지금 없는 꾸러미·사람은 버린다. 돌아갈 단계를 돌려준다
+  function applyKidDraft(d) {
+    $('kid-name').value = String(d.name || '').slice(0, 60);
+    var g = +d.grade;
+    V.kidGrade = g >= 1 && g <= 6 && g % 1 === 0 ? g : 1;
+    UI.renderKidGrades(V.kidGrade);
+    var a = +d.ava;
+    if (a >= 0 && a <= 11 && a % 1 === 0) { V.kidAva = a; UI.renderKidAvatars(a); }
+    if (Store.BAG_COLORS.indexOf(d.bag) >= 0) { V.kidBag = d.bag; UI.renderKidBagColors(d.bag); }
+    var np = S.settings.gradeP[V.kidGrade] || 6, te = {};
+    if (d.tplEdits && typeof d.tplEdits === 'object') Object.keys(d.tplEdits).forEach(function (key) {
+      var m = /^([1-5])-(\d+)$/.exec(key);
+      if (!m || +m[2] >= np) return;
+      var id = d.tplEdits[key];
+      te[key] = id && Logic.findPack(S.packs, id) ? id : null;
+    });
+    V.tplEdits = te;
+    renderTpl();
+    var src = d.kidAfter && typeof d.kidAfter === 'object' ? d.kidAfter : {};
+    var okDays = function (ds) { return Array.isArray(ds) ? ds.filter(function (x) { return x >= 0 && x <= 6 && x % 1 === 0; }) : []; };
+    var okWho = function (w) { return typeof w === 'string' && S.settings.guardians.indexOf(w) >= 0 ? w : ''; };
+    var okTime = function (t) { return typeof t === 'string' && /^\d{2}:\d{2}$/.test(t) ? t : '15:00'; };
+    var isAcad = function (id) { var p = id && Logic.findPack(S.packs, id); return !!(p && p.kind === 'acad'); };
+    var list = Array.isArray(src.list) ? src.list.filter(function (x) { return x && isAcad(x.pack) && okDays(x.days).length; })
+      .map(function (x) { return { pack: x.pack, days: okDays(x.days), time: okTime(x.time), who: okWho(x.who) }; }) : [];
+    var pk = isAcad(src.pack) ? src.pack : null;
+    V.kidAfter = { pack: pk, days: pk ? okDays(src.days) : [], who: pk ? okWho(src.who) : '', list: list };
+    $('kid-after-time').value = okTime(src.time);
+    UI.renderKidAfter(S, V.kidAfter);
+    V.kidNote = Array.isArray(d.kidNote) ? d.kidNote.filter(function (x) { return typeof x === 'string' && Logic.norm(x); }).slice(0, 30) : [];
+    $('kid-note-paste').value = String(d.notePaste || '').slice(0, 1000);
+    UI.renderKidNote(V.kidNote, S);
+    kidNotePaste();
+    var st = +d.step;
+    if (!Logic.norm($('kid-name').value) || !(st >= 2 && st <= 3)) return 1;
+    if (st === 2 && !hasAcad()) return 3;
+    return st;
   }
   // 걸음에 따라 한 단계만 보인다. 고치기는 1단계 칸과 저장 버튼만 (진행 점 없음, 2·3단계 없음)
   function showKidStep(n) {
@@ -586,6 +677,7 @@
       var kn = V.kidNote ? kidNoteResult() : null;
       var nItems = kn ? kn.items : [];
       if (nItems.length) S.notes.push({ id: Store.uid('n'), kid: k.id, date: kn.date, title: '알림장', items: nItems });
+      clearKidDraft();   // R-114 다 넣었으니 이어서 할 것을 지운다
     }
     S.cur = k.id;
     V.offset = 0;
@@ -1101,6 +1193,26 @@
     UI.hideBubble();   // 칸의 📍 줄은 아이가 챙겨요에서만 그리므로 지금 칸을 다시 그릴 필요는 없다
     UI.toast(v ? name + topicJosa(name) + ' ' + v + '에 둬요' : (had ? name + '의 놓는 곳을 지웠어요' : '놓는 곳을 비워 두었어요'), !!(v || had));
   }
+  // R-112 물건 칸 그림 직접 고르기: 말풍선을 그림 칩 고르기로 바꾼다 (지금 그림이 눌린 칩)
+  function picEdit(name) {
+    if (!curKid() || V.kidMode || !name) return;
+    UI.showPicEdit(name, Logic.picFor(S, name));
+  }
+  // 고른 그림을 S.itemPics['norm·소문자 이름'] 에 넣는다. 'bag'(가방 그림)을 고르면 키를 지워 이름으로 찾은 그림으로 돌아간다
+  function picSet(name, id) {
+    var kid = curKid();
+    if (!kid || V.kidMode || !name || !Logic.isIconId(id)) return;
+    if (!S.itemPics || typeof S.itemPics !== 'object' || Array.isArray(S.itemPics)) S.itemPics = {};
+    var key = Logic.picKey(name);
+    rememberUndo();
+    if (id === 'bag') delete S.itemPics[key]; else S.itemPics[key] = id;
+    save();
+    UI.hideBubble();
+    if (UI.isOpen('sheet-bag')) UI.renderBagSheet(S, V, kid, Logic.buildBag(S, kid, bagKey()));
+    renderAll();
+    var ic = DATA.ICONS.filter(function (x) { return x.id === Logic.picFor(S, name); })[0];
+    UI.toast(id === 'bag' ? name + '의 그림을 처음대로 돌렸어요' : name + ' 칸에 ' + (ic ? ic.name : '') + ' 그림을 그려요', true);
+  }
   function showWhy(btn) {
     var kid = curKid();
     if (!kid || !btn) return;
@@ -1179,6 +1291,35 @@
     if (!kid) return;
     UI.renderWeekBag(S, kid, Logic.bagDate(now(), S.settings), todayKey());
     openSheet('sheet-weekbag');
+  }
+  // R-113 가방 화면 하교 칩: 그 요일(data-d, 지금 보는 가방 날의 요일) 하교 데리러 갈 사람 고르기 시트
+  function homeWhoOpen(b) {
+    var kid = curKid();
+    if (!kid) return;
+    var k = bagKey(), d = +b.getAttribute('data-d');
+    if (!(d >= 1 && d <= 5) || Logic.dow(k) !== d) return;
+    V.homeWho = { d: d, k: k };
+    UI.renderHomeWho(S, kid, k, d);
+    openSheet('sheet-homewho');
+  }
+  // 고르면 그날 쓰는 시간표(Logic.weekFor — 학기 시간표면 그 학기)의 week[d].home = { who } 로 매주 같은 요일에 둔다.
+  // '정하지 않음'이면 home 을 지운다. 이름은 12자까지(store.js fill 과 같은 한도)
+  function homeWhoSet(b) {
+    var kid = curKid(), hw = V.homeWho;
+    if (!kid || !hw) return;
+    var wk = Logic.weekFor(kid, hw.k);
+    if (!wk || !wk[hw.d]) return;
+    var who = Array.from(Logic.norm(b.getAttribute('data-who') || '')).slice(0, 12).join('');
+    var before = (wk[hw.d].home && wk[hw.d].home.who) || '';
+    UI.closeSheet('sheet-homewho');
+    V.homeWho = null;
+    if (who === before) return;
+    rememberUndo();
+    if (who) wk[hw.d].home = { who: who }; else delete wk[hw.d].home;
+    save();
+    renderAll();
+    var day = DATA.DOW[hw.d] + '요일';
+    UI.toast(who ? '매주 ' + day + ' 하교 → ' + who : '매주 ' + day + ' 하교 데리러 갈 사람을 비웠어요', true);
   }
   // 줄을 누르면 그날 가방으로
   function weekBagDay(b) {
@@ -2501,6 +2642,12 @@
       zipOpenBag();
     },
     'kid-new': function () { openKid(null); },
+    // R-114 이어서 연 아이 넣기 토스트의 '처음부터': 남겨 둔 것을 지우고 빈 시트로 다시 연다
+    'kid-draft-clear': function () {
+      clearKidDraft();
+      UI.hideToast();
+      if (UI.isOpen('sheet-kid') && !V.kidEdit) openKid(null);
+    },
     // R-102 첫 아이 뒤 형제 넣기 권하기: 둘 중 하나를 누르면 다시 묻지 않는다 (siblingAsked)
     'sibling-add': function () { S.settings.siblingAsked = true; save(); renderAll(); openKid(null); },
     'sibling-no': function () { S.settings.siblingAsked = true; save(); renderAll(); UI.toast('알겠어요. 나중에 이름 옆 + 로 넣을 수 있어요'); },
@@ -2616,10 +2763,15 @@
     'done-copy': doneCopy,
     'upcoming': openUpcoming,
     'weekbag-open': openWeekBag,
+    'home-who': homeWhoOpen,
+    'home-who-set': homeWhoSet,
     'weekbag-day': weekBagDay,
     'buy-toggle': function (b) { buyToggle(b.getAttribute('data-name')); },
     'buy-mark': function (b) { buyMark(b.getAttribute('data-name')); },
     'pack-item-out': function (b) { packItemOut(b.getAttribute('data-name')); },
+    // R-112 말풍선 안에 그림 칩(data-act="pic-set" data-pic)을 그린다 → 고르면 S.itemPics 에 넣는다
+    'pic-edit': function (b) { picEdit(b.getAttribute('data-name')); },
+    'pic-set': function (b) { picSet(b.getAttribute('data-name'), b.getAttribute('data-pic')); },
     'buy-open': buyOpen,
     'buy-copy': buyCopy,
     'buy-clear': buyClear,
@@ -2801,6 +2953,7 @@
     'clear-all': function () {
       askConfirm('모든 아이·시간표·꾸러미·가방 달력을 지울까요? 되돌릴 수 없으니 먼저 내보내기를 해 두세요.', '전체 지우기', function () {
         Store.clear();
+        clearKidDraft();   // R-114 넣던 아이도 함께 지운다
         S = Store.defaults();
         S.settings.welcomed = true;
         undoSnap = null;
@@ -2834,7 +2987,7 @@
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
     'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-term': 'termNew', 'week-term': 'kid', 'week-term-del': 'kid', 'form-after': 'after', 'form-event': 'kid',
-    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pack-item-out': 'kid',
+    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-who-set': 'homeWho',
     'teach-add': 'teach', 'teach-item-del': 'teach', 'form-teacher': 'teach', 'teach-share': 'teach', 'teach-copy': 'teach', 'teach-edit': 'teach', 'family-share': 'family', 'family-copy': 'family',
     'times-default': 'times', 'form-times': 'times', 'help-step': 'help', 'kid-after-pack': 'kidAfter', 'kid-after-day': 'kidAfter', 'kid-after-who': 'kidAfter',
     'kid-next': 'kidAfter', 'kid-back': 'kidAfter', 'kid-skip': 'kidAfter', 'kid-after-add': 'kidAfter', 'kid-after-remove': 'kidAfter',
@@ -3065,7 +3218,11 @@
       if (b.disabled) return;
       var name = b.getAttribute('data-act');
       var f = ACTIONS[name];
-      if (f) { e.preventDefault(); if (ready(name)) f(b); }
+      if (f) {
+        e.preventDefault();
+        if (ready(name)) f(b);
+        if (/^(kid-|tpl-)/.test(name) && !V.kidEdit) saveKidDraft();   // R-114 아이 넣기 동작 뒤에 남긴다 (시트가 열려 있을 때만)
+      }
       return;
     }
     // 시트 바깥(어두운 배경)을 누르면 닫기 (처음 안내, 아이가 챙겨요 중인 가방 시트는 빼고)
@@ -3085,6 +3242,7 @@
   function onSubmit(e) {
     var f = FORMS[e.target.id];
     if (f) { e.preventDefault(); if (ready(e.target.id)) f(); }
+    if (e.target.id === 'form-kid' && !V.kidEdit) saveKidDraft();   // R-114 다음 단계로 넘어간 것도 남긴다 (저장해 닫혔으면 아무것도 안 함)
   }
 
   function onKey(e) {
@@ -3142,6 +3300,7 @@
   function onChange(e) {
     var t = e.target;
     if (t.id === 'kid-template') renderTpl();   // 학년은 칩 (R-99, 'kid-grade' → pickKidGrade)
+    if (t.closest && t.closest('#form-kid') && !V.kidEdit) saveKidDraft();   // R-114 방과후 시각 등 바꾼 값도 남긴다
     if (t.id === 'note-sort' && V.note) { V.noteSort = t.value; V.pg.sup = 0; UI.renderSupplies(S, V, V.note.items); }
     if (t.getAttribute && t.getAttribute('data-set') === 'switchHour') {
       S.settings.switchHour = +t.value;
@@ -3161,7 +3320,8 @@
       UI.clearErr('kid-name', 'kid-err');
     }
     else if (t.id === 'kid-note-paste' && V.kidNote) kidNotePaste();
-    else if (t.id === 'note-q' && V.note) { V.noteQ = t.value; V.pg.sup = 0; UI.renderSupplies(S, V, V.note.items); }
+    if (t.closest && t.closest('#form-kid') && !V.kidEdit) { saveKidDraft(); return; }   // R-114 칠 때마다 남긴다
+    if (t.id === 'note-q' && V.note) { V.noteQ = t.value; V.pg.sup = 0; UI.renderSupplies(S, V, V.note.items); }
     else if ((t.id === 'teach-class' || t.id === 'teach-memo' || t.id === 'teach-date') && V.teach) { V.teach.out = null; UI.renderTeachOut(null); } // 내용이 바뀌면 옛 링크를 치운다
   }
 
@@ -3207,7 +3367,7 @@
     document.addEventListener('pointerup', onUp);
     document.addEventListener('pointercancel', onCancel);
     document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('#sheet-bag .check, #kid-mode')) e.preventDefault(); });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); else if (!V.kidEdit) saveKidDraft(); });   // R-114 앱을 내려도 남긴다
     // 기기에서 어두운 화면을 켜고 끄면 '기기 따라' 일 때 바로 따라간다
     if (darkMQ) {
       if (darkMQ.addEventListener) darkMQ.addEventListener('change', applySettings);

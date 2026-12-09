@@ -422,6 +422,12 @@ body.reduce .mouth, body.reduce .bag-lid { animation: none !important; }
 .bubble .btn { color: var(--ink); }
 .bubble .bubble-place { flex: 1 1 100%; font-weight: 700; }
 .bubble .bubble-place-edit { flex: 1 1 100%; display: flex; flex-direction: column; gap: 4px; }
+/* R-112 말풍선 안 칸 그림 고르기: 칩 44px, 많으면 말풍선 안에서 스크롤 */
+.bubble .pic-pick { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }
+.bubble .chip.pic-chip { flex: none; min-width: 44px; min-height: 44px; padding: 0 10px; justify-content: center; color: var(--ink); background: var(--bg); }
+.bubble .chip.pic-chip .sup-ic { width: var(--t-4); height: var(--t-4); color: var(--ink); }
+.bubble .chip.pic-chip.on { background: var(--accent); }
+.bubble .chip.pic-chip.on .sup-ic { color: var(--on-accent); }
 .bubble #place-input { min-height: 44px; padding: 8px 10px; border-radius: 10px; border: 0; font: inherit; color: var(--ink); background: var(--bg); }
 
 /* 다 챙겼을 때 */
@@ -648,6 +654,12 @@ body.reduce .week .cell.now { animation: none; box-shadow: 0 0 0 3px var(--soft)
 .after-row .em { flex: none; width: 24px; height: 24px; color: var(--ink); }
 .strip .pk { display: inline-flex; align-items: center; gap: 4px; }
 .strip .pk .em { flex: none; width: 1.2em; height: 1.2em; }
+/* R-113 하교 칩 (ui.js renderBag, 방과후 줄 맨 앞): 버튼. 사람을 안 정했으면 가는 테와 흐린 글자로 '정하기' */
+.strip button.home-pk { border: 0; margin: 0; min-height: 44px; font: inherit; font-size: var(--t-2); color: var(--ink); cursor: pointer; white-space: nowrap; transition: transform 0.1s; }
+.strip button.home-pk:active { transform: scale(0.95); }
+.strip button.home-pk:focus-visible { outline: 3px solid var(--sub); outline-offset: 2px; }
+.strip button.home-pk.unset { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+body.reduce .strip button.home-pk { transition: none; }
 /* 데리러 갈 사람 겹침 칩 (R-74): 색과 ⚠ 글자로 함께 알린다 */
 .strip .pk-clash { flex: none; color: var(--danger); border-color: var(--danger); font-weight: 700; white-space: nowrap; }
 /* 빨래해 둘 것 묶음 (ui.js renderBag #extra-line 안 #wash-line) */

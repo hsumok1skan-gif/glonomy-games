@@ -85,9 +85,12 @@ var UI = (function () {
 
   // ---- 알림 ----
   var toastTimer = null;
+  // undo: true 면 '되돌리기', 'draft' 면 R-114 아이 넣기 '처음부터' 버튼
   function toast(msg, undo) {
     $('toast-msg').textContent = msg;
-    $('toast-undo').style.display = undo ? '' : 'none';
+    $('toast-undo').style.display = undo && undo !== 'draft' ? '' : 'none';
+    var dr = $('toast-draft');
+    if (dr) dr.style.display = undo === 'draft' ? '' : 'none';
     transit($('toast'), true);
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { transit($('toast'), false); }, undo ? 5000 : 2200);
@@ -122,6 +125,10 @@ var UI = (function () {
   function pic(name) {
     var ic = Logic.iconFor(name);
     return svgPic(ic);
+  }
+  // R-112 가방 물건 칸 그림: buildBag 이 정한 it.pic(부모가 고른 그림 또는 이름으로 찾은 그림)
+  function itemPic(it) {
+    return svgPic(iconById(it && it.pic) || Logic.iconFor((it || {}).name));
   }
   function svgPic(ic) {
     return '<svg class="pic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ic.d + '</svg>';
@@ -369,7 +376,7 @@ var UI = (function () {
     return '<span class="xg morning-left no-print" id="morning-left" role="group" aria-label="아침에 넣을 것"><span class="xhead">아침</span>' +
       list.map(function (it) {
         return '<button class="chip ml-chip" type="button" data-act="check" data-name="' + esc(it.name) + '" aria-label="' + esc(it.name) + ' 챙기기">' +
-          '<span class="it-ic" aria-hidden="true">' + pic(it.name) + '</span>' + esc(it.name) + '</button>';
+          '<span class="it-ic" aria-hidden="true">' + itemPic(it) + '</span>' + esc(it.name) + '</button>';
       }).join('') + '</span>';
   }
 
@@ -596,7 +603,14 @@ var UI = (function () {
 
     // 방과후 · 데리러 갈 사람 한 줄
     h += '<div class="strip" aria-label="방과후와 데리러 갈 사람"><span class="lab">방과후</span>';
-    if (!bag.pickups.length) h += '<span class="tiny">없어요</span>';
+    // R-113 하교 칩: 마지막 교시 끝 시각과 그 요일 하교 데리러 갈 사람. 누르면 사람 고르기 시트(app.js home-who)
+    var dm = Logic.dismissal(S, kid, k);
+    if (dm) {
+      var dmAl = dm.time + ' 하교, ' + (dm.who ? dm.who + '이(가) 데리러 가요' : '데리러 갈 사람 정하지 않음') + '. 눌러서 ' + DATA.DOW[Logic.dow(k)] + '요일 하교 데리러 갈 사람 고르기';
+      h += '<button class="pk home-pk' + (dm.who ? '' : ' unset') + '" type="button" data-act="home-who" data-d="' + Logic.dow(k) + '" aria-label="' + esc(dmAl) + '">' +
+        '<span class="em" aria-hidden="true">🏫</span>' + esc(dm.time) + ' 하교 → ' + (dm.who ? '<b>' + esc(dm.who) + '</b>' : '정하기') + '</button>';
+    }
+    if (!bag.pickups.length && !dm) h += '<span class="tiny">없어요</span>';
     bag.pickups.forEach(function (p) {
       h += '<span class="pk' + (p.changed ? ' changed' : '') + '"><span class="em" aria-hidden="true">' + packPic(p) + '</span>' + esc(p.time || '') + ' ' + esc(p.name) +
         (p.off ? ' 쉼' : (p.who ? ' → <b>' + esc(p.who) + '</b>' : '')) + (p.changed ? DAY_TAG : '') + '</span>';
@@ -618,7 +632,7 @@ var UI = (function () {
     if (wearIt.length) {
       ex += '<span class="xg wear-line" id="wear-line" role="group" aria-label="입고 갈 것 (전날 밤 꺼내 두기)"><span class="xhead">입고</span>' +
         wearIt.map(function (it) {
-          return '<span class="ls wear"><span class="it-ic" aria-hidden="true">' + pic(it.name) + '</span>' + esc(it.name) + '</span>';
+          return '<span class="ls wear"><span class="it-ic" aria-hidden="true">' + itemPic(it) + '</span>' + esc(it.name) + '</span>';
         }).join('') + '</span>';
     }
     // 빨래해 둘 것: 앞 학교 가는 날 쓴 체육복·수영복 같은 것이 사흘 안에 또 필요하면
@@ -712,7 +726,7 @@ var UI = (function () {
     var q = it.qty > 1 ? it.qty : 0;
     return '<button class="check' + (on ? ' done' : '') + '"' + idxAttr(i) + ' type="button" data-act="check" data-g="' + pageGroup(it) + '" data-name="' + esc(it.name) + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + (q ? ' ' + q + '개' : '') + (it.wear ? ', 입고 갈 것 (꺼내 두기)' : '') + (isNew ? ', 어제 없던 물건' : '') + (place ? ', 놓는 곳 ' + esc(place) : '') + '">' +
       (isNew ? '<span class="new-tag" aria-hidden="true">새로</span>' : '') +
-      '<span class="it-ic">' + pic(it.name) + '</span><span class="nm">' + esc(it.name) + (q ? ' <span class="qty" aria-hidden="true">×' + q + '</span>' : '') + '</span>' +
+      '<span class="it-ic">' + itemPic(it) + '</span><span class="nm">' + esc(it.name) + (q ? ' <span class="qty" aria-hidden="true">×' + q + '</span>' : '') + '</span>' +
       (place ? '<span class="place" aria-hidden="true">📍 ' + esc(place) + '</span>' : '') +
       '<span class="box" aria-hidden="true">✓</span></button>';
   }
@@ -1053,7 +1067,9 @@ var UI = (function () {
         '<button class="btn small" type="button" data-act="place-edit" data-name="' + esc(it.name) + '">놓는 곳</button>' +
         '<button class="btn small" type="button" data-act="buy-mark" data-name="' + esc(it.name) + '" aria-pressed="' + !!bought + '">' + (bought ? '살 것에서 빼기' : '다 떨어졌어요') + '</button>' +
         // R-110 수업·방과후 꾸러미에서 온 물건이면 그 꾸러미에서 아예 뺀다 (다음부터 안 나온다)
-        (it.group === 'class' || it.group === 'after' ? '<button class="btn small" type="button" data-act="pack-item-out" data-name="' + esc(it.name) + '">꾸러미에서 빼기</button>' : '')) +
+        (it.group === 'class' || it.group === 'after' ? '<button class="btn small" type="button" data-act="pack-item-out" data-name="' + esc(it.name) + '">꾸러미에서 빼기</button>' : '') +
+        // R-112 칸 그림을 직접 고른다 (이름으로 못 찾아 가방 그림이 된 물건도 알맞은 그림으로)
+        '<button class="btn small" type="button" data-act="pic-edit" data-name="' + esc(it.name) + '">그림 바꾸기</button>') +
       '<span class="tiny">' + esc(it.sources.join(' · ')) + '</span>';
     b.hidden = false;
     placeBubble(b, sheet, btn);
@@ -1069,6 +1085,21 @@ var UI = (function () {
       '<span class="tiny">비우고 저장하면 지워요</span>';
     var inp = $('place-input');
     try { inp.focus(); inp.select(); } catch (e) { /* 초점을 못 줘도 쓸 수 있다 */ }
+    return true;
+  }
+  // R-112 말풍선 안에서 칸 그림 고르기: DATA.ICONS 의 물건 그림 칩(빈 목록 표지 'ui-' 그림은 빼고). cur 는 지금 그림 id
+  function showPicEdit(name, cur) {
+    var b = $('bubble');
+    if (!b || b.hidden) return false;
+    var ids = DATA.ICONS.filter(function (ic) { return !ic.w.some(function (w) { return w.indexOf('ui-') === 0; }); });
+    b.innerHTML = '<b>' + esc(name) + '</b>' +
+      '<span class="tiny">칸에 그릴 그림을 골라요 (가방 그림을 고르면 처음 그림으로)</span>' +
+      '<div class="pic-pick" role="group" aria-label="' + esc(name) + ' 그림 고르기">' +
+      ids.map(function (ic) {
+        var on = ic.id === cur;
+        return '<button class="chip pic-chip' + (on ? ' on' : '') + '" type="button" data-act="pic-set" data-name="' + esc(name) + '" data-pic="' + ic.id + '" aria-pressed="' + on + '" aria-label="' + esc(ic.name) + ' 그림">' +
+          '<span class="sup-ic" aria-hidden="true">' + svgPic(ic) + '</span></button>';
+      }).join('') + '</div>';
     return true;
   }
   // 말풍선을 칸 아래에 (자리가 없으면 위에)
@@ -1970,6 +2001,23 @@ var UI = (function () {
     if (!S.kids.length) h = miniEmpty('kid', '아이가 없어요',{ act: 'kid-new', label: '시작하기' });
     $('kids-list').innerHTML = h;
   }
+  // R-113 하교 데리러 갈 사람 시트: S.settings.guardians 칩 + '정하지 않음'(혼자 와요). 지금 사람이 눌린 칩.
+  // 사람 목록에 없는 지금 이름(사람을 뺐어도 시간표에 남은 이름)도 칩으로 둔다
+  function renderHomeWho(S, kid, k, d) {
+    var dm = Logic.dismissal(S, kid, k);
+    var cur = dm ? dm.who : '';
+    $('homewho-title').textContent = DATA.DOW[d] + '요일 하교 데리러 갈 사람';
+    $('homewho-sub').textContent = (dm ? Logic.nameI(kid.name) + ' ' + dm.time + ' 하교 · ' : '') + '매주 ' + DATA.DOW[d] + '요일 같은 사람이 데리러 가요.';
+    var names = S.settings.guardians.slice();
+    if (cur && names.indexOf(cur) < 0) names.push(cur);
+    var h = names.map(function (g) {
+      var on = g === cur;
+      return '<button class="chip' + (on ? ' on' : '') + '" type="button" role="radio" aria-checked="' + on + '" data-act="home-who-set" data-who="' + esc(g) + '">' + esc(g) + '</button>';
+    }).join('');
+    h += '<button class="chip' + (cur ? '' : ' on') + '" type="button" role="radio" aria-checked="' + !cur + '" data-act="home-who-set" data-who="">정하지 않음</button>';
+    if (!S.settings.guardians.length) h += '<button class="chip" type="button" data-act="guard-open">+ 사람 넣기</button>';
+    $('homewho-chips').innerHTML = h;
+  }
   function renderGuards(S) {
     var h = '';
     S.settings.guardians.forEach(function (g, i) {
@@ -2416,10 +2464,10 @@ var UI = (function () {
     $: $, esc: esc, stripFade: stripFade, fadeIn: fadeIn, setTabBadge: setTabBadge, packPic: packPic, packPicId: packPicId, renderPackPics: renderPackPics, MINI_PICS: MINI_PICS,transit: transit, show: show, openSheet: openSheet, closeSheet: closeSheet, openSheets: openSheets, isOpen: isOpen,
     toast: toast, hideToast: hideToast, fieldErr: fieldErr, clearErr: clearErr, flash: flash,
     setPage: setPage, welcomeDemo: welcomeDemo, renderKids: renderKids, renderKidAvatars: renderKidAvatars, renderKidGrades: renderKidGrades, renderKidBagColors: renderKidBagColors, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, showBagAdd: showBagAdd, pageOfCell: pageOfCell, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
-    fly: fly, stamp: stamp, showBubble: showBubble, showPlaceEdit: showPlaceEdit, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, stickSticker: stickSticker, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
+    fly: fly, stamp: stamp, showBubble: showBubble, showPlaceEdit: showPlaceEdit, showPicEdit: showPicEdit, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, stickSticker: stickSticker, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
     renderWeek: renderWeek, renderDay: renderDay, renderEdit: renderEdit, setEditOff: setEditOff, renderCellSheet: renderCellSheet, renderCopyRow: renderCopyRow, renderKidAfter: renderKidAfter, renderKidNote: renderKidNote, renderTplPreview: renderTplPreview, renderTplPick: renderTplPick, tplPreviewWeek: tplPreviewWeek, shortName: shortName,
     renderPacks: renderPacks, renderPackItems: renderPackItems, renderDaily: renderDaily, renderNoteItems: renderNoteItems, renderSupplies: renderSupplies,
-    renderEvents: renderEvents, renderMore: renderMore, renderLook: renderLook, renderTimes: renderTimes, renderKidsSheet: renderKidsSheet, renderGuards: renderGuards, renderDays: renderDays,
+    renderEvents: renderEvents, renderMore: renderMore, renderLook: renderLook, renderTimes: renderTimes, renderKidsSheet: renderKidsSheet, renderGuards: renderGuards, renderHomeWho: renderHomeWho, renderDays: renderDays,
     renderTeachItems: renderTeachItems, renderTeachOut: renderTeachOut, renderFamily: renderFamily, makeShot: makeShot, renderWelcomeShots: renderWelcomeShots, fitWelcomeShots: fitWelcomeShots, renderHelpPage: renderHelpPage, HELP_N: HELP_N, renderSelfTest: renderSelfTest, slideDay: slideDay
   };
 })();

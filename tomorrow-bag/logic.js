@@ -213,6 +213,20 @@ var Logic = (function () {
     for (var i = 0; i < DATA.ICONS.length; i++) if (DATA.ICONS[i].id === 'bag') return DATA.ICONS[i];
     return DATA.ICONS[DATA.ICONS.length - 1];
   }
+  // R-112 물건 칸 그림 직접 고르기: state.itemPics 의 키(norm·소문자, 수량 뗀 이름)
+  function picKey(name) {
+    return norm(splitQty(name).base || name).toLowerCase();
+  }
+  function isIconId(id) {
+    for (var i = 0; i < DATA.ICONS.length; i++) if (DATA.ICONS[i].id === id) return true;
+    return false;
+  }
+  // 그 물건 칸에 그릴 그림 id: 부모가 고른 그림(itemPics)이 있으면 그것, 없으면 이름으로 찾은 그림
+  function picFor(state, name) {
+    var ps = state && state.itemPics, key = picKey(name);
+    if (ps && typeof ps === 'object' && Object.prototype.hasOwnProperty.call(ps, key) && isIconId(ps[key])) return ps[key];
+    return iconFor(norm(name)).id;
+  }
 
   // ---- 칭찬 스티커: 날짜마다 정해진 하나 (12가지) ----
   function stickerFor(k) {
@@ -336,6 +350,9 @@ var Logic = (function () {
       var it = map[key];
       if (!it) {
         it = { name: n, qty: sq.qty, sources: [], group: group, icon: icon || '🎒', pic: iconFor(norm(name)).id };
+        // R-112 부모가 고른 그림이 있으면 그 id
+        var ip = state.itemPics;
+        if (ip && typeof ip === 'object' && ip[key] && isIconId(ip[key])) it.pic = ip[key];
         map[key] = it;
         order.push(it);
       }
@@ -439,6 +456,28 @@ var Logic = (function () {
     return n;
   }
 
+  // R-113 하교 시각과 하교 데리러 갈 사람: 그날 buildBag 의 periods 가운데 마지막으로 채운 교시 i 의
+  // periodTimes(state.settings)[i][1] 이 time, weekFor(kid,k)[요일].home.who 가 who → { time, who }.
+  // 수업이 없거나(채운 교시 없음) 쉬는 날(주말·방학, 쉬는 날 방과후 가방 포함)이면 null
+  var HOME_NAME = '하교';
+  function dismissal(state, kid, k) {
+    if (!state || !kid || typeof k !== 'string' || !validKey(k)) return null;
+    var w = dow(k);
+    if (w < 1 || w > 5) return null;
+    var bag = buildBag(state, kid, k);
+    if (!bag.school || bag.breakDay) return null;
+    var last = -1;
+    bag.periods.forEach(function (p, i) { if (p) last = i; });
+    if (last < 0) return null;
+    var times = periodTimes(state.settings);
+    var t = times[last] && times[last][1];
+    if (typeof t !== 'string' || toMin(t) < 0) return null;
+    var wk = weekFor(kid, k);
+    var h = wk && wk[w] && wk[w].home;
+    var who = (h && typeof h === 'object' && typeof h.who === 'string') ? h.who : '';
+    return { time: t, who: who };
+  }
+
   // 이번 주 누가 데리러 가나: fromKey 부터(학교 가는 날이 아니면 다음 학교 가는 날부터) 학교 가는 날 5일 동안
   // 모든 아이의 buildBag(...).pickups 가운데 쉬지 않는 것을 사람별로 모은다 → { 사람이름: [{date, time, kid, name}] }
   // who 가 '' 이면 '정하지 않음' 키. buildBag 이 dayEdits 를 보므로 이날만 바꾼 사람도 그대로 반영된다
@@ -454,6 +493,9 @@ var Logic = (function () {
           var who = p.who || NO_WHO;
           (out[who] = out[who] || []).push({ date: k, time: p.time, kid: kid.name, name: p.name });
         });
+        // R-113 하교: 데리러 갈 사람을 정한 날만 센다 (혼자 오는 날까지 '정하지 않음'에 쌓지 않게)
+        var dm = dismissal(state, kid, k);
+        if (dm && dm.who) (out[dm.who] = out[dm.who] || []).push({ date: k, time: dm.time, kid: kid.name, name: HOME_NAME });
       });
       k = nextSchoolDay(k, hs);
     }
@@ -474,6 +516,9 @@ var Logic = (function () {
         if (p.off || !p.who || toMin(p.time) < 0) return;
         (by[p.who] = by[p.who] || []).push({ kid: kid.name, time: p.time, name: p.name });
       });
+      // R-113 하교 데리러 가기도 같은 사람의 다른 곳과 40분 안이면 겹침
+      var dm = dismissal(state, kid, k);
+      if (dm && dm.who) (by[dm.who] = by[dm.who] || []).push({ kid: kid.name, time: dm.time, name: HOME_NAME });
     });
     var out = [];
     Object.keys(by).forEach(function (who) {
@@ -958,6 +1003,9 @@ var Logic = (function () {
     var who = bag.pickups.filter(function (p) { return p.who && !p.off; }).map(function (p) {
       return (p.time ? p.time + ' ' : '') + p.name + ' → ' + p.who;
     });
+    // R-113 하교 데리러 갈 사람이 있으면 맨 앞에 '13:40 하교 → 엄마'
+    var dm = dismissal(state, kid, bag.date);
+    if (dm && dm.who) who.unshift(dm.time + ' ' + HOME_NAME + ' → ' + dm.who);
     var lines = [first];
     if (who.length) lines.push(who.join(' · '));
     // 하교 때 집에 가져올 것이 있으면 한 줄 더 (R-77)
@@ -1407,6 +1455,17 @@ var Logic = (function () {
     eq('그림 찾기 30cm 자', iconFor('30cm 자').id, 'ruler');
     eq('그림 찾기 연필 두 자루', iconFor('연필 두 자루').id, 'pencil');
     eq('그림 찾기 없는 물건', iconFor('우주선 모형').id, 'bag');
+    // R-112 물건 칸 그림 직접 고르기: itemPics 에 고른 그림이 있으면 그 id, 없으면 이름으로 찾은 그림(없는 물건은 가방)
+    var picSt = { packs: [], daily: ['우주선 모형'], rules: [], notes: [], checks: {}, settings: { holidays: [] }, itemPics: { '우주선 모형': 'rocket' } };
+    var picKid = { id: 'pk', week: { 1: { p: [], after: [] } } };
+    var picIt = buildBag(picSt, picKid, '2026-10-26').items.filter(function (i) { return i.name === '우주선 모형'; })[0];
+    eq('고른 그림 우주선 모형 → rocket', picIt ? picIt.pic : '', 'rocket');
+    eq('picFor 고른 그림', picFor(picSt, ' 우주선  모형 '), 'rocket');
+    picSt.itemPics = {};
+    var picIt2 = buildBag(picSt, picKid, '2026-10-26').items.filter(function (i) { return i.name === '우주선 모형'; })[0];
+    eq('고른 그림 없으면 가방', picIt2 ? picIt2.pic : '', 'bag');
+    eq('picFor 고른 그림 없으면 가방', picFor(picSt, '우주선 모형'), 'bag');
+    eq('ICONS 에 없는 id 는 쓰지 않음', picFor({ itemPics: { '우주선 모형': 'nope' } }, '우주선 모형'), 'bag');
     // 5-1b) 과목·학원 꾸러미 30개의 pic 은 모두 있는 선 그림 id
     var picIds = {};
     DATA.ICONS.forEach(function (ic) { picIds[ic.id] = true; });
@@ -1783,6 +1842,28 @@ var Logic = (function () {
     var tmN = function (k) { return buildBag(smS, tmK, k).items.map(function (it) { return it.name; }).join(','); };
     eq('새 학기 시간표로 바뀐 과목 가방', tmN('2027-02-24') + '|' + tmN('2027-03-03') + '|' + tmK.week[3].p[0], '국어 교과서|도복|kr');
     eq('다음 바뀔 시간표 날', nextWeekFrom(smK, '2027-03-02') + '|' + nextWeekFrom(smK, '2027-09-01'), '2027-09-01|');
+    // R-113 하교 시각과 하교 데리러 갈 사람: 기본 교시 시간(5교시 13:00~13:40)에서 월요일(11/02) 1~5교시를 채우면 하교 13:40,
+    //        home.who '엄마' 면 가족 글 둘째 줄 '13:40 하교 → 엄마'. 수업 없는 화요일·주말·방학은 null.
+    //        같은 엄마가 14:10 수영을 데리러 가면 겹침 1개(하교 포함), 이번 주 엄마 목록에 하교
+    var dsS = { packs: obS.packs, daily: [], notes: [], checks: {}, rules: [], settings: { holidays: ['2026-11-09'] } };
+    var dsK = { id: 'ds', name: '서아', week: { 1: { p: ['kr', 'kr', 'kr', 'kr', 'kr', null], after: [], home: { who: '엄마' } },
+      2: { p: [null, null], after: [] }, 3: { p: ['kr', 'kr', 'kr'], after: [] }, 4: { p: [], after: [] }, 5: { p: [], after: [] } } };
+    var dsD = dismissal(dsS, dsK, '2026-11-02');
+    eq('하교 시각 5교시 끝 13:40', dsD ? dsD.time : null, '13:40');
+    eq('하교 데리러 갈 사람', dsD ? dsD.who : null, '엄마');
+    eq('하교 가족 글 둘째 줄', shareText(dsS, dsK, buildBag(dsS, dsK, '2026-11-02')).split('\n')[1], '13:40 하교 → 엄마');
+    eq('수업 없는 날 하교 null', dismissal(dsS, dsK, '2026-11-03'), null);
+    eq('주말·쉬는 날 하교 null', dismissal(dsS, dsK, '2026-11-07') === null && dismissal(dsS, dsK, '2026-11-09') === null, true);
+    var dsW = dismissal(dsS, dsK, '2026-11-04');
+    eq('사람 안 정한 날 하교 (3교시 끝 11:20)', dsW ? dsW.time + '|' + dsW.who : null, '11:20|');
+    eq('사람 안 정한 날 가족 글은 한 줄', shareText(dsS, dsK, buildBag(dsS, dsK, '2026-11-04')).split('\n').length, 1);
+    var dsC = JSON.parse(JSON.stringify(dsS));
+    dsC.kids = [JSON.parse(JSON.stringify(dsK))];
+    dsC.kids[0].week[1].after = [{ id: 'ha', packId: 'sw', time: '14:10', who: '엄마' }];
+    var dsPc = pickupConflicts(dsC, '2026-11-02');
+    eq('하교와 방과후 겹침', dsPc.length + '|' + (dsPc[0] ? dsPc[0].items.map(function (x) { return x.time + x.name; }).join(',') : ''), '1|13:40하교,14:10수영');
+    var dsPw = pickupWeek(dsC, '2026-11-01');
+    eq('이번 주 엄마 데리러 가기에 하교', (dsPw['엄마'] || []).map(function (x) { return x.date.slice(5) + ' ' + x.time + ' ' + x.name; }).join(','), '11-02 13:40 하교,11-02 14:10 수영');
     eq('쉬는 날 bagDate',bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings, obS, obK) + '|' + bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings), '2026-12-23|2026-12-24');
     if (typeof QR !== 'undefined') {
       // 10) QR 오류 정정: 1-M 'HELLO WORLD' 데이터 16글자의 오류 정정 10글자
@@ -1802,8 +1883,8 @@ var Logic = (function () {
     isSchoolDay: isSchoolDay, nextSchoolDay: nextSchoolDay, prevSchoolDay: prevSchoolDay, bagDate: bagDate,
     isBagDay: isBagDay, nextBagDay: nextBagDay, prevBagDay: prevBagDay, weekFor: weekFor, termWeek: termWeek, nextWeekFrom: nextWeekFrom,
     label: label, shortLabel: shortLabel, relLabel: relLabel, dayLabel: dayLabel, shortDay: shortDay, nameI: nameI,
-    buildBag: buildBag, itemPacks: itemPacks, packItemOut: packItemOut, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
-    iconFor: iconFor, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, stickerDay: stickerDay, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,
+    buildBag: buildBag, itemPacks: itemPacks, packItemOut: packItemOut, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, dismissal: dismissal, HOME_NAME: HOME_NAME, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
+    iconFor: iconFor, picFor: picFor, picKey: picKey, isIconId: isIconId, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, stickerDay: stickerDay, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,
     missCounts: missCounts, upcoming: upcoming, buyText: buyText,setupSteps: setupSteps, gradeWeek: gradeWeek, parseWeekText: parseWeekText, defaultTimes: defaultTimes, periodTimes: periodTimes, checkTimes: checkTimes, lunchAfter: lunchAfter, nowPeriod: nowPeriod, periodDone: periodDone, MAX_P: MAX_P, shareText: shareText, doneText: doneText, teacherPack: teacherPack, teacherUnpack: teacherUnpack, mergeTeacher: mergeTeacher, familyPack: familyPack, familyUnpack: familyUnpack, mergeFamily: mergeFamily, remindIcs: remindIcs, selfTest: selfTest, findPack: findPack, norm: norm, splitQty: splitQty,
     GROUPS: GROUPS, GROUP_NAME: GROUP_NAME
   };

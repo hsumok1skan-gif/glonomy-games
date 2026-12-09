@@ -19,6 +19,16 @@ var Store = (function () {
     return w;
   }
 
+  // R-113 요일 하교 데리러 갈 사람 week[d].home = { who: '' }: 객체가 아니면 지우고,
+  // who 가 글이 아니거나 12자를 넘으면 '' 로 둔다
+  var HOME_WHO_MAX = 12;
+  function fillHome(day) {
+    if (!day || typeof day !== 'object' || !('home' in day)) return;
+    var h = day.home;
+    if (!h || typeof h !== 'object' || Array.isArray(h)) { delete day.home; return; }
+    if (typeof h.who !== 'string' || Array.from(h.who).length > HOME_WHO_MAX) h.who = '';
+  }
+
   function copyPacks() {
     var out = [];
     DATA.SUBJECTS.forEach(function (s) { out.push({ id: s.id, kind: 'subj', name: s.name, short: s.short, icon: s.icon, pic: s.pic, c: s.c, items: s.items.slice() }); });
@@ -38,6 +48,7 @@ var Store = (function () {
       stay: [],                                              // 늘 학교에 두는 물건 (알림장에 적히지 않으면 가방에 넣지 않는다)
       buy: [],                                               // 며칠 뒤 준비물에서 고른 살 것 (복사해 장 보러 간다)
       places: {},                                            // R-95 물건마다 집 안 놓는 곳 { 'norm·소문자 이름': '거실 서랍' } (20자 이하)
+      itemPics: {},                                          // R-112 물건마다 부모가 고른 칸 그림 { 'norm·소문자 이름': DATA.ICONS id }
       rules: DATA.RULES.map(function (r) { var o = { id: r.id, dow: r.dow, item: r.item, on: true }; if (r.kind) o.kind = r.kind; return o; }),
       notes: [],
       checks: {},
@@ -125,6 +136,15 @@ var Store = (function () {
       });
     }
     d.places = pOut;
+    // R-112 고른 칸 그림: 객체가 아니면 {}. 키는 norm·소문자 이름, 값이 DATA.ICONS 의 id 가 아니면 그 키를 지운다
+    var ipIn = d.itemPics, ipOut = {};
+    if (ipIn && typeof ipIn === 'object' && !Array.isArray(ipIn)) {
+      Object.keys(ipIn).forEach(function (k) {
+        var key = Logic.norm(k).toLowerCase(), v = ipIn[k];
+        if (key && typeof v === 'string' && Logic.isIconId(v)) ipOut[key] = v;
+      });
+    }
+    d.itemPics = ipOut;
     // 예전 판에 저장한 기본 과목 꾸러미에도 시간표 칸 색과 짧은 이름을 채운다
     // (짧은 이름은 이름을 바꾸지 않은 기본 꾸러미에만. 1~3글자 문자열이 아니면 지워 ui.js shortName 이 앞 3글자를 쓴다)
     d.packs.forEach(function (p) {
@@ -183,6 +203,7 @@ var Store = (function () {
           if (a && typeof a === 'object' && 'onBreak' in a && typeof a.onBreak !== 'boolean') delete a.onBreak;
         });
         while (k.week[i].p.length < k.periods) k.week[i].p.push(null);
+        fillHome(k.week[i]);
       }
       // R-101 학기별 시간표 미리 넣기: 배열이 아니면 지운다. from 이 없는 날이거나 week 꼴(1~5 요일마다 p·after 배열)이
       // 틀린 항목은 버리고, 남은 것은 교시 칸을 아이 교시 수만큼 채운다. 같은 from 은 앞 것 하나만, from 순으로 둔다
@@ -204,6 +225,7 @@ var Store = (function () {
             e.week[j].after = e.week[j].after.filter(function (a) { return a && typeof a === 'object'; });
             e.week[j].after.forEach(function (a) { if ('onBreak' in a && typeof a.onBreak !== 'boolean') delete a.onBreak; });
             while (e.week[j].p.length < k.periods) e.week[j].p.push(null);
+            fillHome(e.week[j]);
           }
         });
         k.weeks.sort(function (a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
