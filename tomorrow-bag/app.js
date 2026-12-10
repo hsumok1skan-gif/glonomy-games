@@ -691,6 +691,7 @@
     UI.closeSheet('sheet-kid');
     renderAll();
     if (!V.kidEdit && pendingTeach) return applyTeach();   // 선생님 링크로 받아 둔 준비물을 이 아이 가방에
+    if (!V.kidEdit && V.pendingShare) return applyShare();   // R-117 공유로 받아 둔 알림장 글을 이 아이 알림장에
     var kaMsg = kaList.length > 1 ? ' · 방과후 ' + kaList.length + '곳 넣었어요' : (kaList.length ? ' · 방과후 ' + kaList[0].days.length + '일 넣었어요' : '');
     if (!V.kidEdit && nItems && nItems.length) kaMsg += ' · 알림장 ' + nItems.length + '개';
     UI.toast(V.kidEdit ? '고쳤어요' : (filled ? grade + '학년 기본 시간표로 채웠어요' : Logic.nameI(name) + ' 시간표를 채워 볼까요?') + kaMsg, !!V.kidEdit);
@@ -1364,6 +1365,23 @@
     UI.hideBubble();
     renderAll();
     UI.toast(i >= 0 ? t + topicJosa(t) + ' 살 것에서 뺐어요' : t + topicJosa(t) + ' 살 것에 담았어요 (사 둘 것 ' + S.buy.length + '개)', true);
+  }
+  // R-116 며칠 뒤 준비물을 미리 가방에 넣어 두었다고 표시한다: 그 날짜 checks 에 넣고 뺀다 (그날 가방에서 이미 챙긴 칸이 된다). 되돌리기 토스트
+  function preCheck(date, name) {
+    var kid = curKid();
+    if (!kid || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    var t = Logic.norm(name);
+    if (!t) return;
+    rememberUndo();
+    var ck = Logic.checkKey(kid.id, date);
+    var list = S.checks[ck] || (S.checks[ck] = []);
+    var i = list.indexOf(t);
+    if (i >= 0) list.splice(i, 1); else list.push(t);
+    if (!list.length) delete S.checks[ck];
+    save();
+    renderAll();
+    if (i < 0) haptic(12);
+    UI.toast(i >= 0 ? t + topicJosa(t) + ' 미리 챙김에서 뺐어요' : t + topicJosa(t) + ' 미리 챙겼어요 (' + Logic.shortLabel(date) + ' 가방에 챙김으로 보여요)', true);
   }
   // R-107 가방 화면의 '사 둘 것 n개' 칩: 며칠 뒤 준비물 시트를 열어 살 것 줄·복사 버튼을 보인다
   function buyOpen() {
@@ -2421,6 +2439,44 @@
     pendingTeach = t;
     applyTeach();
   }
+  // ---- R-117 다른 앱의 공유 창으로 받은 글(manifest share_target, GET ?title=&text=&url=) → 알림장 글 뽑기 ----
+  var SHARE_MAX = 1000;
+  function readShareParams() {
+    var q = location.search || '';
+    if (!q || q === '?') return;   // file:// 나 그냥 연 주소면 아무 일도 없다
+    var p;
+    try { p = new URLSearchParams(q); } catch (e) { return; }
+    var parts = [];
+    ['title', 'text', 'url'].forEach(function (k) {
+      var v = p.get(k);
+      v = v ? String(v).trim() : '';
+      if (v && parts.indexOf(v) < 0) parts.push(v);
+    });
+    var txt = Array.from(parts.join('\n')).slice(0, SHARE_MAX).join('');
+    if (!txt) return;
+    // 새로 고침해도 같은 글을 두 번 넣지 않게 주소의 ?… 를 지운다
+    try { history.replaceState(null, '', location.href.split('?')[0].split('#')[0] + (location.hash || '')); } catch (e) { /* 그대로 */ }
+    V.pendingShare = txt;
+    applyShare();
+  }
+  function applyShare() {
+    var txt = V.pendingShare;
+    if (!txt) return;
+    if (UI.isOpen('ov-welcome') || !S.settings.welcomed) {
+      S.settings.welcomed = true; save();
+      UI.closeSheet('ov-welcome'); UI.welcomeDemo(false); stopWelcome();
+    }
+    if (!curKid()) {
+      // 아이를 넣으면 바로 알림장으로 들어간다 (submitKid)
+      openKid(null);
+      UI.toast('받은 알림장 글을 두었어요. 아이를 알려 주면 바로 준비물을 뽑아요');
+      return;
+    }
+    V.pendingShare = null;
+    openNote(null);
+    $('note-paste').value = txt;
+    noteParse();
+  }
   // 학교 가는 날 몇 칸 앞뒤인지 세어 가방 화면을 그날로 (그날이 학교 가는 날이 아니면 지금 가방)
   function offsetTo(d) {
     var base = Logic.bagDate(now(), S.settings), hs = S.settings.holidays, n = 0, k = base;
@@ -2767,6 +2823,7 @@
     'home-who-set': homeWhoSet,
     'weekbag-day': weekBagDay,
     'buy-toggle': function (b) { buyToggle(b.getAttribute('data-name')); },
+    'pre-check': function (b) { preCheck(b.getAttribute('data-date'), b.getAttribute('data-name')); },
     'buy-mark': function (b) { buyMark(b.getAttribute('data-name')); },
     'pack-item-out': function (b) { packItemOut(b.getAttribute('data-name')); },
     // R-112 말풍선 안에 그림 칩(data-act="pic-set" data-pic)을 그린다 → 고르면 S.itemPics 에 넣는다
@@ -2987,7 +3044,7 @@
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
     'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-term': 'termNew', 'week-term': 'kid', 'week-term-del': 'kid', 'form-after': 'after', 'form-event': 'kid',
-    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-who-set': 'homeWho',
+    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-who-set': 'homeWho',
     'teach-add': 'teach', 'teach-item-del': 'teach', 'form-teacher': 'teach', 'teach-share': 'teach', 'teach-copy': 'teach', 'teach-edit': 'teach', 'family-share': 'family', 'family-copy': 'family',
     'times-default': 'times', 'form-times': 'times', 'help-step': 'help', 'kid-after-pack': 'kidAfter', 'kid-after-day': 'kidAfter', 'kid-after-who': 'kidAfter',
     'kid-next': 'kidAfter', 'kid-back': 'kidAfter', 'kid-skip': 'kidAfter', 'kid-after-add': 'kidAfter', 'kid-after-remove': 'kidAfter',
@@ -3400,6 +3457,7 @@
     if (!S.settings.welcomed && !/^#t=/.test(location.hash || '')) openWelcome();
     readTeachHash();
     readFamilyHash();
+    readShareParams();   // R-117 다른 앱에서 공유로 받은 알림장 글
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

@@ -149,6 +149,12 @@ main { flex: 1; min-height: 0; overflow: hidden; padding: 10px var(--gap); displ
 .screen { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .screen.on { display: flex; animation: scrIn var(--dur) ease-out; }
 @keyframes scrIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+/* R-115 탭 순서 따라 옆으로: 오른쪽 탭이면 오른쪽에서, 왼쪽 탭이면 왼쪽에서 밀려 들어온다 (ui.js show) */
+.screen.on.from-r { animation: scrInR var(--dur) ease-out; }
+.screen.on.from-l { animation: scrInL var(--dur) ease-out; }
+@keyframes scrInR { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes scrInL { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: translateX(0); } }
+body.reduce .screen.on.from-r, body.reduce .screen.on.from-l { animation: none; }
 .fill { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 
 h1 { font-size: var(--t-5); margin: 0; line-height: 1.25; }
@@ -767,6 +773,8 @@ body.reduce .strip button.home-pk { transition: none; }
 .up-row .up-buy { flex: 1 1 100%; min-width: 0; }
 .up-buy .chip { min-height: 44px; padding: 6px 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .up-buy-tip { margin: 8px 0 0; color: var(--muted); }
+.up-pre { align-items: center; }
+.up-row .up-pre .up-pre-lbl { display: inline-block; flex: 0 0 auto; color: var(--muted); margin-right: 2px; }
 .up-buy-row { display: flex; gap: 8px; margin-top: 12px; }
 .up-buy-row #up-buy-copy { flex: 1; }
 .up-row .tx { flex: 1; min-width: 0; }

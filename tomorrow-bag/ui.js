@@ -26,10 +26,35 @@ var UI = (function () {
     if (on) el.classList.add('on'); else el.classList.remove('on');
   }
 
+  // R-115 탭 순서 따라 옆으로 미는 화면 전환: 오른쪽 탭으로 가면 from-r(오른쪽에서 들어옴), 왼쪽 탭이면 from-l.
+  // 같은 화면·처음 그리기면 붙이지 않는다(기본 scrIn). animationend 에 떼고, 움직임 줄이기처럼 끝 이벤트가 안 오면 시간으로도 뗀다.
+  var TAB_ORDER = ['bag', 'week', 'packs', 'more'];
+  var curScreen = null;
+  function dropDir(el) { if (el) el.classList.remove('from-r', 'from-l'); }
   function show(name) {
+    var prev = curScreen;
+    curScreen = name;
     var all = document.querySelectorAll('.screen');
-    for (var i = 0; i < all.length; i++) if (all[i].id !== 'screen-' + name) transit(all[i], false);
-    transit($('screen-' + name), true);
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].id !== 'screen-' + name) { dropDir(all[i]); transit(all[i], false); }
+    }
+    var el = $('screen-' + name);
+    if (el) {
+      dropDir(el);
+      var a = TAB_ORDER.indexOf(prev), b = TAB_ORDER.indexOf(name);
+      if (prev !== name && a >= 0 && b >= 0) {
+        var cls = b > a ? 'from-r' : 'from-l';
+        el.classList.add(cls);
+        var done = function (e) {
+          if (e && e.target !== el) return;   // 안쪽 요소의 애니메이션 끝은 무시
+          el.removeEventListener('animationend', done);
+          el.classList.remove(cls);
+        };
+        el.addEventListener('animationend', done);
+        setTimeout(function () { done(); }, 600);
+      }
+    }
+    transit(el, true);
     var tabs = document.querySelectorAll('.tab');
     for (var j = 0; j < tabs.length; j++) tabs[j].classList.toggle('on', tabs[j].getAttribute('data-to') === name);
   }
@@ -1454,13 +1479,27 @@ var UI = (function () {
         var on = buy.indexOf(Logic.norm(it).toLowerCase()) >= 0;
         return '<button class="chip' + (on ? ' on' : '') + '" type="button" data-act="buy-toggle" data-name="' + esc(it) + '" aria-pressed="' + on + '" aria-label="' + esc(it) + ' 살 것">' + (on ? '🛒 ' : '') + esc(it) + '</button>';
       }).join('');
+      // R-116 미리 챙겨 두기: 그날 가방 칸 이름으로 S.checks[그날] 에 넣고 뺀다 (그날이 되면 이미 챙긴 칸으로 보인다)
+      var bagNames = {};
+      Logic.buildBag(S, kid, n.date).items.forEach(function (bi) { bagNames[Logic.norm(bi.name).toLowerCase()] = bi.name; });
+      var done = S.checks[Logic.checkKey(kid.id, n.date)] || [];
+      var seenPre = {};
+      var pre = n.items.map(function (it) {
+        var base = Logic.splitQty(it).base, low = Logic.norm(base).toLowerCase();
+        if (!low || seenPre[low]) return '';
+        seenPre[low] = true;
+        var nm = bagNames[low] || base;
+        var on = done.indexOf(nm) >= 0;
+        return '<button class="chip pre' + (on ? ' on' : '') + '" type="button" data-act="pre-check" data-date="' + n.date + '" data-name="' + esc(nm) + '" aria-pressed="' + on + '" aria-label="' + esc(nm) + ' 미리 가방에 챙김">' + (on ? '✓ ' : '') + esc(nm) + '</button>';
+      }).join('');
       h += '<div class="up-row"><span class="pill soon">D-' + dDay(n.date, todayKey) + '</span>' +
         '<span class="tx"><b>' + Logic.shortLabel(n.date) + '</b> ' + esc(n.title || '알림장') + '</span>' +
         '<button class="btn small" type="button" data-act="note-edit" data-id="' + n.id + '">고치기</button>' +
-        (chips ? '<div class="chips up-buy">' + chips + '</div>' : '') + '</div>';
+        (chips ? '<div class="chips up-buy">' + chips + '</div>' : '') +
+        (pre ? '<div class="chips up-buy up-pre"><span class="tiny up-pre-lbl">미리 챙김</span>' + pre + '</div>' : '') + '</div>';
     });
     if (!list.length) h = miniEmpty('calendar', '며칠 뒤 준비물이 없어요',{ act: 'note-new', label: '+ 알림장' });
-    else h += '<p class="tiny up-buy-tip">집에 없는 것을 눌러 살 것에 모아요</p>';
+    else h += '<p class="tiny up-buy-tip">집에 없는 것을 눌러 살 것에 모으고, 벌써 가방에 넣은 것은 \'미리 챙김\'에서 눌러 두세요</p>';
     // R-107 지금 살 것: 알림장이 0개여도 S.buy 칩 줄을 보인다 (누르면 살 것에서 뺀다)
     if ((S.buy || []).length) {
       h += '<div class="up-buy-now" id="up-buy-now"><b class="tiny">살 것</b><div class="chips up-buy">' +
