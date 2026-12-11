@@ -221,7 +221,8 @@
           <button type="button" data-act="privacy-open" aria-haspopup="dialog">개인정보 처리방침</button><button type="button" data-act="howto-open" aria-haspopup="dialog">사용법</button>
         </div>
       </div>
-      <div class="set-row" role="group" aria-labelledby="lb-set-contact"><span id="lb-set-contact">문의</span>
+      <!-- 메일 주소를 아직 안 채웠으면(대괄호 그대로) 이 줄은 숨긴다 — app.js init -->
+      <div class="set-row" id="set-contact-row" role="group" aria-labelledby="lb-set-contact"><span id="lb-set-contact">문의</span>
         <div class="set-pick">
           <button type="button" data-act="contact-copy" aria-label="운영자 문의 메일 주소 복사"><span id="contact-mail">[운영자 이메일]</span></button>
         </div>
@@ -249,16 +250,17 @@
       <button type="button" data-act="spend-key" data-k="7">7</button><button type="button" data-act="spend-key" data-k="8">8</button><button type="button" data-act="spend-key" data-k="9">9</button><button type="button" class="pad-fn" data-act="spend-key" data-k="clear" aria-label="금액 모두 지우기">C</button>
       <button type="button" data-act="spend-key" data-k="00">00</button><button type="button" data-act="spend-key" data-k="0">0</button><button type="button" class="pad-fn pad-back" data-act="spend-key" data-k="back" aria-label="한 자리 지우기">⌫</button>
     </div>
+    <!-- 2026-12-11: 종류 → 금액 숫자판 → 날짜·메모 → 저장 순서로 한 화면 (쓴 돈 칸은 숫자판과 같은 값이라 화면에서 숨김, 화면 읽기·키보드용으로 남김) -->
+    <label class="field sr"><span>쓴 돈 (원)</span><input id="spend-amount" type="number" inputmode="none" min="1" max="10000000" step="1" tabindex="-1"><em class="err"></em></label>
+    <div class="row3 spend-when">
+      <label class="field"><span>날짜</span><input id="spend-date" type="date"><em class="err"></em></label>
+      <label class="field"><span>메모 <small>(선택)</small></span><input id="spend-memo" type="text" maxlength="40" autocomplete="off"></label>
+    </div>
     <div class="sheet-actions">
       <button type="button" class="danger" id="spend-del" data-act="spend-del">지우기</button>
       <button type="submit" class="primary" id="spend-save">저장</button>
     </div>
     <div id="spend-preview" class="card soft" aria-live="polite"></div>
-    <div class="row3">
-      <label class="field"><span>쓴 돈 (원)</span><input id="spend-amount" type="number" inputmode="none" min="1" max="10000000" step="1"><em class="err"></em></label>
-      <label class="field"><span>날짜</span><input id="spend-date" type="date"><em class="err"></em></label>
-      <label class="field"><span>메모</span><input id="spend-memo" type="text" maxlength="40" autocomplete="off"></label>
-    </div>
   </form>
 </section>
 

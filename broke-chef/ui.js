@@ -681,9 +681,9 @@ function renderPhoto() {
 // '오늘 챙길 것': 유통기한 임박, 오늘 식비 미입력 두 가지만 (H-16)
 function todayChecks(ch) {
   var out = [], soon = expSoon();
-  if (soon.length) out.push(btn({ act: 'fridge-open-exp', label: ic('alarm', '⏰') + ' 곧 먹어야 해요 ' + soon.length + '개', cls: 'chip warn' }));
+  if (soon.length) out.push(btn({ act: 'fridge-open-exp', label: ic('alarm', '⏰') + ' 유통기한 임박 ' + soon.length + '개', cls: 'chip warn' }));
   var today = Calc.today();
-  if (ch && !App.state.spends.some(function (x) { return x.date === today; })) out.push(btn({ act: 'spend-new', label: '🧾 오늘 식비를 아직 안 넣었어요', cls: 'chip' }));
+  if (ch && !App.state.spends.some(function (x) { return x.date === today; })) out.push(btn({ act: 'spend-new', label: '🧾 오늘 식비 넣기', cls: 'chip' }));
   return out.length ? '<div class="today-checks chip-row" role="group" aria-label="오늘 챙길 것">' + out.join('') + '</div>' : '';
 }
 // 챌린지 화면 아래 보기 탭 (H-18: 한 번에 한 장만, 줄이 많으면 쪽 넘기기)

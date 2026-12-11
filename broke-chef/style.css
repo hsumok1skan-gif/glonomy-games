@@ -497,16 +497,17 @@ body.on-fridge, body.on-fridge main, body.on-fridge #screen-fridge { background:
 /* ---------- 3. 식비 챌린지 ---------- */
 /* H-18: 한 화면에 ① 파란 카드 ② 버튼 ③ 보기 탭(날짜 판·어디에 썼나·식비 기록·집밥 기록·지난 챌린지) ④ 그 탭 한 장 ⑤ 맨 아래 글자 버튼.
    ④는 남은 높이에 들어가는 줄만 그리고 '‹ 앞'·'다음 ›' 으로 쪽을 넘긴다 (스크롤 없음) */
-#screen-chal { display: flex; flex-direction: column; gap: 10px; }
+#screen-chal { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; overscroll-behavior: contain; }
 #screen-chal > * { flex: none; }
 #screen-chal .card { margin: 0; }
 #chal-tabs:empty { display: none; }
 .chal-tabs button { flex: 1 1 auto; font-size: var(--fs-1); padding: 6px 4px; }
-#screen-chal > #chal-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#screen-chal > #chal-panel { flex: 1 1 auto; min-height: 210px; display: flex; flex-direction: column; }
+/* 2026-12-11: 좁은 폰에서 보기 한 장이 0px 로 눌려 사라지던 것 — 적어도 한 쪽(날짜 한 주·기록 두 줄)은 보이고, 모자라면 화면이 내려간다 */
 #chal-panel:empty { display: none; }
 .pg-card { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 12px 16px; }
 .pg-card > * { flex: none; }
-.pg-list { flex: 0 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.pg-list { flex: 0 1 auto; min-height: 52px; overflow: hidden; display: flex; flex-direction: column; }
 .pg-nav { margin-top: auto; padding-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pg-nav[hidden] { display: none !important; }
 .pg-at { font-size: var(--fs-1); color: var(--ink2); font-variant-numeric: tabular-nums; }
@@ -545,7 +546,9 @@ body.on-fridge, body.on-fridge main, body.on-fridge #screen-fridge { background:
 .saving-line { background: var(--card); border-radius: 14px; padding: 10px 12px; font-size: var(--fs-2); box-shadow: var(--shadow); }
 .saving-line b { color: var(--accent); }
 .saving-line small { display: block; color: var(--ink2); font-size: var(--fs-1); }
-.today-checks .chip { font-size: var(--fs-1); }
+.today-checks { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.today-checks .chip { font-size: var(--fs-1); flex: none; white-space: nowrap; }
+.saving-line { padding: 8px 12px; }
 /* ③ 날짜 판 */
 .chal-days { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .chal-days .day { position: relative; min-height: 40px; border-radius: 10px; background: var(--soft); color: var(--ink2); font-size: var(--fs-1); display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -631,7 +634,8 @@ body.on-fridge, body.on-fridge main, body.on-fridge #screen-fridge { background:
 .spend-display { display: block; text-align: right; font-size: var(--fs-6); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; padding: 4px 6px; }
 .spend-display.empty-amt { color: var(--ink2); }
 .num-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.spend-body .row3 { grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.spend-body .row3 { grid-template-columns: 1.15fr 1fr; gap: 6px; }
+.spend-body .row3 .field:last-child { grid-column: auto; }
 .spend-body .row3 .field { grid-column: auto; margin: 0; }
 .spend-body .row3 input { padding: 8px 6px; }
 #spend-preview { margin: 0; padding: 8px 12px; }

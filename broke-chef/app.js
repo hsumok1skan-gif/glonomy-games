@@ -271,7 +271,7 @@ function submitSpend() {
   if (!Calc.isDay(day)) { fieldErr(dateIn, '날짜를 골라 주세요.'); dayOk = false; }
   else if (day > today) { fieldErr(dateIn, '오늘보다 뒤 날짜는 넣을 수 없어요.'); dayOk = false; }
   else if (Calc.daysBetween(day, today) > 3660) { fieldErr(dateIn, '10년보다 오래된 날짜는 넣을 수 없어요.'); dayOk = false; }
-  if (amt == null) flashEl($('spend-display'));
+  if (amt == null) { flashEl($('spend-display')); toast('숫자판으로 쓴 돈을 넣어 주세요'); }
   if (amt == null || !dayOk) return;
   var memo = $('spend-memo').value.trim().replace(/\s+/g, ' ').slice(0, 40);
   var x = App.editSpendId ? spendById(App.editSpendId) : null;
@@ -1630,6 +1630,7 @@ function init() {
   setScreen('fridge');
   if (App.coach) setTimeout(function () { App.coach = false; if (App.screen === 'fridge') renderFridge(); }, 3000);
   settleChallenges();
+  if (/^\s*\[/.test($('contact-mail').textContent)) $('set-contact-row').hidden = true; // 운영자 메일을 채우기 전엔 '[운영자 이메일]'을 보이지 않는다
   shotFromHash();
   // 앱으로 설치·오프라인 (https 사이트에서만. 파일로 열거나 안드로이드 앱 안에서는 필요 없음)
   // 안드로이드 앱: 알림 권한을 처음 한 번 묻고, 알림을 누르면 그 화면으로
