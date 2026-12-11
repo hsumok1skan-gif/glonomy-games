@@ -787,8 +787,21 @@ body.reduce .strip button.home-pk { transition: none; }
   background: var(--surface);
   border-top: 1px solid var(--line);
   padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+  position: relative;
 }
+/* R-118 고른 탭 뒤 둥근 알약: ui.js placeTabInd 가 고른 .tab 의 offsetLeft·offsetWidth 로 translateX·width 를 고친다.
+   탭을 바꾸면 옆 탭으로 미끄러진다 (움직임 줄이기면 --dur 0s 로 바로 옮김) */
+.tab-ind {
+  position: absolute; left: 0; top: 4px; bottom: calc(4px + env(safe-area-inset-bottom));
+  width: 0; border-radius: 999px; background: var(--soft);
+  pointer-events: none; z-index: 0;
+  transform: translateX(0);
+  transition: transform var(--dur) ease-out, width var(--dur) ease-out;
+}
+.tab-ind.off { opacity: 0; }
+body.reduce .tab-ind { transition: none; }
 .tab {
+  position: relative; z-index: 1;
   min-height: 52px; border: 0; background: transparent; border-radius: 12px;
   font-size: var(--t-1); font-weight: 700; color: var(--muted); cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
@@ -993,6 +1006,8 @@ body.reduce .bad { animation: none; }
 .chips.one-line::-webkit-scrollbar { display: none; }
 .chips:empty { display: none; }
 .bs-kids { flex: none; margin: 0 0 6px; }
+/* R-119 알림장·행사 시트의 '누구 가방에' 칩 줄 */
+.pick-kids { flex: none; margin: 0 0 8px; }
 .done-next-slot:empty { display: none; }
 .done-next-slot .btn { margin-bottom: 8px; }
 /* 이번 주 데리러 가기 (#sheet-guard). 시트가 390×844 에 들어가게 이 칸 안에서만 위아래로 민다 */
@@ -1081,6 +1096,9 @@ body.reduce .bad { animation: none; }
 /* 처음 안내의 실제 화면 미리보기 (크게 키운 화면 3장을 잘라 볼 곳만 보이는 창. 창 높이는 UI.fitWelcomeShots 가 화면에 맞게 정한다: 남는 높이가 있으면 최대 420px 까지 키워 위아래 빈 곳을 채우고, 넘치면 줄인다) */
 .welcome-shots { --shot-s: 0.72; --shot-h: 260px; flex: none; display: flex; flex-direction: column; margin-top: 8px; }
 .welcome-shots[hidden] { display: none; }
+/* R-120 미리보기 위 화면 이름 띠: 지금 보는 쪽 칩이 진하게 */
+.welcome-shots .welcome-band { justify-content: center; margin-bottom: 8px; }
+.welcome-shots .welcome-tab { min-height: 44px; padding: 6px 14px; }
 .welcome-shots .pager { flex: none; height: calc(var(--shot-h) + 8px); }
 .welcome-shots .pg { display: flex; justify-content: center; align-items: flex-start; }
 .welcome-shots .shot-box { pointer-events: none; box-shadow: 0 4px 14px var(--shadow-lift); width: min(calc(390px * var(--shot-s)), 100%); height: var(--shot-h); }

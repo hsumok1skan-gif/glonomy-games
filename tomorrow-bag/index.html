@@ -34,6 +34,7 @@
   </main>
 
   <nav class="tabs" aria-label="화면">
+    <span class="tab-ind" id="tab-ind" aria-hidden="true"></span>
     <button class="tab on" type="button" data-act="go" data-to="bag"><span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="8" width="12" height="13" rx="3.5"/><path d="M10 8V6a2 2 0 0 1 4 0v2"/><path d="M6 11.5C3.6 12.5 3.6 17 6 18.5M18 11.5c2.4 1 2.4 5.5 0 7"/><path d="M9 11.5h6"/><rect class="ic-dot" x="8.5" y="14" width="7" height="4.5" rx="1.2" fill="currentColor" stroke="none"/></svg><span class="tab-badge" id="tab-badge" aria-hidden="true" hidden></span></span>가방</button>
     <button class="tab" type="button" data-act="go" data-to="week"><span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="14" rx="3"/><path d="M4 10.5h16M9 4v4M15 4v4"/><circle class="ic-dot" cx="15.5" cy="15" r="1.8" fill="currentColor" stroke="none"/></svg></span>시간표</button>
     <button class="tab" type="button" data-act="go" data-to="packs"><span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16l-1.6 8.6a2 2 0 0 1-2 1.4H7.6a2 2 0 0 1-2-1.4Z"/><path d="M8.5 10l3-5.5M15.5 10l-3-5.5M10 14v2.5M14 14v2.5"/><circle class="ic-dot" cx="12" cy="4.5" r="1.4" fill="currentColor" stroke="none"/></svg></span>꾸러미</button>
@@ -325,6 +326,7 @@
   <form class="sheet" id="form-note" role="dialog" aria-label="알림장 준비물">
     <div class="grab"></div>
     <div class="sheet-head"><h2 id="note-head">알림장</h2><button class="icon-btn" type="button" data-act="close" aria-label="닫기">✕</button></div>
+    <div id="note-kids" class="chips one-line pick-kids" role="group" aria-label="누구 가방에 넣을까요" hidden></div>
     <div class="row two">
       <div><label class="f" for="note-date">가져갈 날</label><input id="note-date" type="date"></div>
       <div><label class="f" for="note-title">무엇 때문에</label><input id="note-title" type="text" maxlength="40"></div>
@@ -367,6 +369,7 @@
   <form class="sheet" id="form-event" role="dialog" aria-label="행사 꾸러미">
     <div class="grab"></div>
     <div class="sheet-head"><h2>행사 꾸러미</h2><button class="icon-btn" type="button" data-act="close" aria-label="닫기">✕</button></div>
+    <div id="event-kids" class="chips one-line pick-kids" role="group" aria-label="누구 가방에 넣을까요" hidden></div>
     <div id="event-list" class="grid c4 ev-grid"></div>
     <p id="event-items" class="tiny" style="min-height:2.6em"></p>
     <label class="f" for="event-date">행사 날</label>

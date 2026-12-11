@@ -1542,6 +1542,12 @@ var Logic = (function () {
         packs: [{ id: 'qpk', name: '국어', icon: '📘', items: ['연필'] }], settings: { holidays: [] } };
       var pb = buildBag(pst, pkid, '2026-11-03').items.filter(function (i) { return i.name === '연필'; });
       eq('꾸러미 연필 + 알림장 연필 두 자루 한 칸', pb.length + '|' + (pb[0] && pb[0].qty) + '|' + (pb[0] && pb[0].sources.length), '1|2|2');
+      // R-119 두 아이에게 한 번에 넣은 알림장 → 두 아이 그날 가방에 모두, id 는 따로
+      var mk = 0, ka = { id: 'ma', name: 'a', week: {} }, kb2 = { id: 'mb', name: 'b', week: {} };
+      var ms2 = { notes: notesForKids(['ma', 'mb', 'ma'], '2026-11-03', '운동회', ['돗자리'], function () { return 'm' + (++mk); }),
+        rules: [], daily: [], packs: [], skips: {}, checks: {}, settings: { holidays: [] } };
+      var has = function (kd) { return buildBag(ms2, kd, '2026-11-03').items.some(function (i) { return i.name === '돗자리'; }); };
+      eq('여러 아이 알림장 두 가방 모두', ms2.notes.length + '|' + has(ka) + '|' + has(kb2) + '|' + (ms2.notes[0].id !== ms2.notes[1].id), '2|true|true|true');
     })();
     eq('알림장 글 모레 (해 넘김)', parseNoteText('모레 현장체험 있어요', '2026-12-31').date, '2027-01-02');
     eq('알림장 글 n/n (다음 해)', parseNoteText('1/5 개학', '2026-12-28').date, '2027-01-05');
@@ -1877,7 +1883,15 @@ var Logic = (function () {
     return res;
   }
 
+  // R-119 알림장·행사를 여러 아이에게: 고른 아이 id 마다 알림장 하나 (id 는 따로, 준비물은 복사)
+  function notesForKids(kidIds, date, title, items, uid) {
+    var seen = {};
+    return (kidIds || []).filter(function (id) { if (!id || seen[id]) return false; seen[id] = 1; return true; })
+      .map(function (id) { return { id: uid(), kid: id, date: date, title: title || '', items: (items || []).slice() }; });
+  }
+
   return {
+    notesForKids: notesForKids,
     toKey: toKey, fromKey: fromKey, addDays: addDays, dow: dow, validKey: validKey, placeOf: placeOf,
     holidayRange: holidayRange, holidayGroups: holidayGroups, spanDays: spanDays, HOLIDAY_MAX_DAYS: HOLIDAY_MAX_DAYS,
     isSchoolDay: isSchoolDay, nextSchoolDay: nextSchoolDay, prevSchoolDay: prevSchoolDay, bagDate: bagDate,

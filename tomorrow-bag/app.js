@@ -7,7 +7,7 @@
     term: '',                                              // R-104 시간표 탭에서 고른 학기 시간표 시작 날 ('' = 지금)
     noteQ: '', noteCat: 'all', noteSort: 'base',          // 알림장 준비물 찾기·거르기·순서
     noteMore: false,                                       // 알림장 '더 찾기' 펼침 (열 때마다 접힘)
-    cell: null, after: null, day: null, note: null, pack: null, eventPick: null, kidEdit: null, teach: null,
+    cell: null, after: null, day: null, note: null, pack: null, eventPick: null, eventKids: [], kidEdit: null, teach: null,
     edit: null,                                            // 이날만 바꾸기 시트 { k: 날짜, off: {방과후 id: true} }
     kidStep: 1,                                            // 아이 넣기 시트의 걸음 (1 이름·학년·기본 시간표, 2 방과후, 3 오늘 알림장)
     kidAfter: null,                                        // 아이 넣기 시트의 방과후 고르기 { pack, days, who, list: 넣어 둔 것 }
@@ -74,6 +74,9 @@
     document.body.classList.toggle('dark', isDark());
     document.body.classList.toggle('reduce', !!S.settings.reduce);
     document.documentElement.style.setProperty('--k', String(S.settings.font || 1));
+    // R-118 글자 크기가 바뀌면 탭 넓이·자리도 바뀔 수 있어 고른 탭 알약을 다시 맞춘다 (한 박자 뒤에도 한 번 더)
+    UI.placeTabInd();
+    if (window.requestAnimationFrame) window.requestAnimationFrame(function () { UI.placeTabInd(); });
   }
   function renderAll() {
     var kid = curKid();
@@ -1435,7 +1438,10 @@
     var kid = curKid();
     if (!kid) return UI.toast('아이를 먼저 알려 주세요');
     var n = id ? S.notes.filter(function (x) { return x.id === id; })[0] : null;
-    V.note = { id: n ? n.id : null, items: n ? n.items.slice() : [] };
+    // R-119 V.note.kids: 넣을 아이들. 새 알림장은 지금 아이만 눌린 채로 시작, 고치는 알림장에서는 칩 줄을 숨긴다
+    V.note = { id: n ? n.id : null, items: n ? n.items.slice() : [], kids: [n ? n.kid : kid.id] };
+    UI.renderKidPick(S, 'note-kids', 'note-kid', V.note.kids, !!n);
+    UI.clearErr('note-kids', null);
     V.noteQ = ''; V.noteCat = 'all'; V.pg.sup = 0;
     setNoteMore(false);
     $('note-head').textContent = Logic.nameI(kid.name) + ' 알림장';
@@ -1504,15 +1510,19 @@
     if (!V.note.items.length) return UI.fieldErr('note-add', 'note-err', '준비물을 하나 이상 넣어 주세요.');
     var title = Logic.norm($('note-title').value);
     if (title.length > 40) return UI.fieldErr('note-title', 'note-err', '40자 안으로 넣어 주세요.');
-    rememberUndo();
     var n = V.note.id ? S.notes.filter(function (x) { return x.id === V.note.id; })[0] : null;
+    var kids = n ? [] : pickedKids(V.note.kids, kid);
+    if (!n && !kids.length) return UI.fieldErr('note-kids', 'note-err', '넣을 아이를 한 명 이상 골라 주세요.');
+    rememberUndo();
     if (n) { n.date = d; n.title = title; n.items = V.note.items.slice(); }
-    else S.notes.push({ id: Store.uid('n'), kid: kid.id, date: d, title: title, items: V.note.items.slice() });
+    // R-119 새 알림장은 고른 아이마다 하나씩 (같은 준비물, 따로 지우고 고칠 수 있게 id 는 따로)
+    else Logic.notesForKids(kids.map(function (k) { return k.id; }), d, title, V.note.items, function () { return Store.uid('n'); })
+      .forEach(function (x) { S.notes.push(x); });
     save();
     UI.closeSheet('sheet-note');
     renderAll();
     var school = Logic.isSchoolDay(d, S.settings.holidays);
-    UI.toast(Logic.shortLabel(d) + ' 가방에 ' + V.note.items.length + '개 넣었어요' + (school ? '' : ' (쉬는 날이에요)'), true);
+    UI.toast(Logic.shortLabel(d) + ' ' + kidsLabel(kids) + '가방에 ' + V.note.items.length + '개 넣었어요' + (school ? '' : ' (쉬는 날이에요)'), true);
   }
   function deleteNote() {
     var id = V.note && V.note.id;
@@ -1531,6 +1541,10 @@
   function openEvent() {
     if (!curKid()) return UI.toast('아이를 먼저 알려 주세요');
     V.eventPick = null;
+    // R-119 V.eventKids: 행사 꾸러미를 넣을 아이들. 알림장에서 넘어오면 거기서 고른 아이들, 아니면 지금 아이만
+    V.eventKids = UI.isOpen('sheet-note') && V.note && !V.note.id && V.note.kids && V.note.kids.length ? V.note.kids.slice() : [curKid().id];
+    UI.renderKidPick(S, 'event-kids', 'event-kid', V.eventKids, false);
+    UI.clearErr('event-kids', null);
     $('event-date').value = UI.isOpen('sheet-note') && $('note-date').value ? $('note-date').value : bagKey();
     UI.clearErr('event-date', 'event-err');
     UI.renderEvents(null);
@@ -1542,12 +1556,33 @@
     if (!ev) { $('event-err').textContent = '행사를 골라 주세요.'; UI.flash($('event-list')); return; }
     var d = $('event-date').value;
     if (!d || !Logic.validKey(d)) return UI.fieldErr('event-date', 'event-err', '행사 날을 골라 주세요.');
+    var kids = pickedKids(V.eventKids || [], curKid());
+    if (!kids.length) return UI.fieldErr('event-kids', 'event-err', '넣을 아이를 한 명 이상 골라 주세요.');
     rememberUndo();
-    S.notes.push({ id: Store.uid('n'), kid: curKid().id, date: d, title: ev.name, items: ev.items.slice() });
+    // R-119 고른 아이마다 하나씩
+    Logic.notesForKids(kids.map(function (k) { return k.id; }), d, ev.name, ev.items, function () { return Store.uid('n'); })
+      .forEach(function (x) { S.notes.push(x); });
     save();
     UI.closeSheet('sheet-event');
     renderAll();
-    UI.toast(Logic.shortLabel(d) + ' 가방에 ' + ev.name + ' 준비물을 넣었어요', true);
+    UI.toast(Logic.shortLabel(d) + ' ' + kidsLabel(kids) + '가방에 ' + ev.name + ' 준비물을 넣었어요', true);
+  }
+  // R-119 고른 아이 id 들 → 있는 아이들 (아이가 1명뿐이면 칩 줄이 없으니 지금 아이)
+  function pickedKids(ids, cur) {
+    if (S.kids.length < 2) return cur ? [cur] : [];
+    return S.kids.filter(function (k) { return ids.indexOf(k.id) >= 0; });
+  }
+  // 둘 이상이면 토스트 앞에 '2명 ' 을 붙인다 ('… 2명 가방에 넣었어요')
+  function kidsLabel(kids) {
+    return kids.length >= 2 ? kids.length + '명 ' : '';
+  }
+  // R-119 칩 누르기: 넣고 빼기 (0명이 되면 저장할 때 막는다)
+  function toggleKidPick(list, id, boxId, act, errId) {
+    var i = list.indexOf(id);
+    if (i >= 0) list.splice(i, 1);
+    else list.push(id);
+    UI.clearErr(boxId, errId);
+    UI.renderKidPick(S, boxId, act, list, false);
   }
 
   // ---- 시간표 ----
@@ -2808,6 +2843,8 @@
       var id = b.getAttribute('data-pg');
       if (id === 'bag') clearTimeout(sinkTimer);
       V.pg[id] = UI.setPage(id, +b.getAttribute('data-n'));
+      // 처음 안내에서 쪽 이름·점을 눌렀으면 그 쪽을 3초 온전히 보게 자동 넘김을 다시 센다
+      if (id === 'welcome' && welcomeTimer) { clearTimeout(welcomeTimer); welcomeTimer = setTimeout(welcomeTick, WELCOME_MS); }
       UI.hideBubble();
     },
     'pg-step': function (b) {
@@ -2853,6 +2890,8 @@
     'note-del': deleteNote,
     'note-parse': noteParse,
     'event-new': openEvent,
+    'note-kid': function (b) { if (!V.note.id) toggleKidPick(V.note.kids, b.getAttribute('data-id'), 'note-kids', 'note-kid', 'note-err'); },
+    'event-kid': function (b) { if (!V.eventKids) V.eventKids = []; toggleKidPick(V.eventKids, b.getAttribute('data-id'), 'event-kids', 'event-kid', 'event-err'); },
     'event-pick': function (b) { V.eventPick = b.getAttribute('data-id'); $('event-err').textContent = ''; UI.renderEvents(V.eventPick); },
     'cell': function (b) { openCell(+b.getAttribute('data-d'), +b.getAttribute('data-i')); },
     'cell-set': function (b) { setCell(b.getAttribute('data-id')); },
@@ -3040,7 +3079,7 @@
   // 시트 안 동작은 그 시트를 연 뒤에만 (열린 적 없는 시트의 버튼이 눌려도 아무 일 없게)
   var NEED = {
     'cell-set': 'cell', 'cell-clear': 'cell', 'cell-skip': 'cell', 'cell-copy': 'cell', 'cell-copy-to': 'cell', 'cell-scope': 'cell',
-    'note-add': 'note', 'note-item-del': 'note', 'note-supply': 'note', 'note-cat': 'note', 'note-q-clear': 'note', 'note-more': 'note', 'note-del': 'note', 'note-parse': 'note',
+    'note-add': 'note', 'note-item-del': 'note', 'note-supply': 'note', 'note-cat': 'note', 'note-q-clear': 'note', 'note-more': 'note', 'note-del': 'note', 'note-parse': 'note', 'note-kid': 'note', 'event-kid': 'kid',
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
     'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-term': 'termNew', 'week-term': 'kid', 'week-term-del': 'kid', 'form-after': 'after', 'form-event': 'kid',

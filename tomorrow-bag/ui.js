@@ -57,7 +57,30 @@ var UI = (function () {
     transit(el, true);
     var tabs = document.querySelectorAll('.tab');
     for (var j = 0; j < tabs.length; j++) tabs[j].classList.toggle('on', tabs[j].getAttribute('data-to') === name);
+    placeTabInd();
   }
+
+  // R-118 고른 탭 뒤 알약(#tab-ind)을 그 .tab 의 offsetLeft·offsetWidth 로 옮긴다. 처음 놓을 때는 미끄러지지 않고 바로 놓는다.
+  // 탭 줄이 안 보여 넓이가 0 이면 건너뛴다(다음 show·resize 때 맞춘다)
+  var tabIndPlaced = false;
+  function placeTabInd() {
+    var ind = $('tab-ind');
+    if (!ind) return;
+    var on = document.querySelector('.tabs .tab.on');
+    if (!on) { ind.classList.add('off'); return; }
+    var w = on.offsetWidth;
+    if (!w) return;
+    ind.classList.remove('off');
+    if (!tabIndPlaced) ind.style.transition = 'none';
+    ind.style.transform = 'translateX(' + on.offsetLeft + 'px)';
+    ind.style.width = w + 'px';
+    if (!tabIndPlaced) {
+      void ind.offsetWidth;
+      ind.style.transition = '';
+      tabIndPlaced = true;
+    }
+  }
+  window.addEventListener('resize', placeTabInd);
 
   // R-93 시트를 열면 브라우저 기록을 한 칸 남긴다: 휴대폰 뒤로가기가 앱을 떠나지 않고 맨 위 시트만 닫는다 (app.js onPop)
   function openSheet(id) {
@@ -225,6 +248,16 @@ var UI = (function () {
     var pg = pager.querySelectorAll('.pg')[n];
     var g = pg && pg.getAttribute('data-g');
     var band = document.querySelector('[data-band="' + id + '"]');
+    // 쪽마다 칩 하나인 띠(role=tablist, 처음 안내 R-120): 칩의 data-n 으로 .on 과 aria-selected 를 옮긴다
+    if (band && band.getAttribute('role') === 'tablist') {
+      var ts = band.querySelectorAll('[role="tab"]');
+      for (var k = 0; k < ts.length; k++) {
+        var sel = +ts[k].getAttribute('data-n') === n;
+        ts[k].classList.toggle('on', sel);
+        ts[k].setAttribute('aria-selected', sel ? 'true' : 'false');
+      }
+      return n;
+    }
     if (band && g) {
       var bs = band.querySelectorAll('.group-title');
       for (var j = 0; j < bs.length; j++) {
@@ -1959,6 +1992,19 @@ var UI = (function () {
         miniEmpty('search','‘' + V.noteQ + '’ 준비물이 없어요',{ act: 'note-q-clear', label: '찾기 지우기' }));
   }
 
+  // R-119 알림장·행사를 여러 아이에게: 아이가 2명 이상일 때만 칩 줄을 보인다. sel = 고른 아이 id 배열
+  // hide: 고치기 모드(알림장 하나만 고친다)에서는 칩 줄을 숨긴다
+  function renderKidPick(S, boxId, act, sel, hide) {
+    var box = $(boxId);
+    if (!box) return;
+    var many = S.kids.length >= 2 && !hide;
+    box.hidden = !many;
+    if (!many) { box.innerHTML = ''; return; }
+    box.innerHTML = S.kids.map(function (o) {
+      var on = sel.indexOf(o.id) >= 0;
+      return '<button class="chip kid-chip' + (on ? ' on' : '') + '" type="button" data-act="' + act + '" data-id="' + esc(o.id) + '" aria-pressed="' + on + '" aria-label="' + esc(o.name) + (on ? ' 가방에 넣음' : ' 가방에 넣기') + '">' + kidAvaHTML(o) + esc(o.name) + (on ? ' ✓' : '') + '</button>';
+    }).join('');
+  }
   function renderEvents(sel) {
     var h = '';
     DATA.EVENTS.forEach(function (e) {
@@ -2236,17 +2282,27 @@ var UI = (function () {
   var WELCOME_S = 0.72, WELCOME_H = 260, WELCOME_MIN_H = 110, WELCOME_MAX_H = 420;
   // 쪽마다 볼 곳: 가방 그림 · 가방 시트 칸(찍은 그림에는 id 가 없어 .grid 로 찾는다) · 시간표
   var WELCOME_FOCUS = ['.bag-stage', '#bs-pages, .grid', '.week'];
+  // R-120 쪽마다 붙는 화면 이름 (pager 위 띠 칩): 가방 · 가방 챙기기(가방 시트) · 시간표
+  var WELCOME_NAMES = ['가방', '가방 챙기기', '시간표'];
+  function welcomeBandHTML(list, cur) {
+    var h = '<div class="band welcome-band" data-band="welcome" role="tablist" aria-label="미리보기 화면">';
+    list.forEach(function (it, i) {
+      var on = i === cur;
+      h += '<button class="group-title welcome-tab' + (on ? ' on' : '') + '" type="button" role="tab" data-act="pg" data-pg="welcome" data-n="' + i + '" aria-selected="' + on + '">' + esc(it.name) + '</button>';
+    });
+    return h + '</div>';
+  }
   function renderWelcomeShots(shots, focus) {
     var root = $('welcome-shots');
     if (!root) return 0;
     focus = focus || WELCOME_FOCUS;
     shots = (shots || []).slice(0, 3);
     var list = [];
-    shots.forEach(function (s, i) { if (s) list.push({ el: s, focus: focus[i] || '' }); });
+    shots.forEach(function (s, i) { if (s) list.push({ el: s, focus: focus[i] || '', name: WELCOME_NAMES[i] || ((i + 1) + '쪽') }); });
     if (!list.length) { root.innerHTML = ''; root.hidden = true; return 0; }
     root.hidden = false;
     var pages = list.map(function () { return { html: '<div class="shot-box" aria-hidden="true"><div class="shot"></div></div>' }; });
-    root.innerHTML = pagerHTML('welcome', pages, 0);
+    root.innerHTML = welcomeBandHTML(list, 0) + pagerHTML('welcome', pages, 0);
     var pgs = root.querySelectorAll('.pg'), boxes = root.querySelectorAll('.shot');
     for (var i = 0; i < boxes.length; i++) {
       boxes[i].appendChild(list[i].el);
@@ -2500,13 +2556,13 @@ var UI = (function () {
 
   return {
     showTour: showTour, hideTour: hideTour, tourOpen: tourOpen, TOUR_N: TOUR_N,
-    $: $, esc: esc, stripFade: stripFade, fadeIn: fadeIn, setTabBadge: setTabBadge, packPic: packPic, packPicId: packPicId, renderPackPics: renderPackPics, MINI_PICS: MINI_PICS,transit: transit, show: show, openSheet: openSheet, closeSheet: closeSheet, openSheets: openSheets, isOpen: isOpen,
+    $: $, esc: esc, stripFade: stripFade, fadeIn: fadeIn, setTabBadge: setTabBadge, packPic: packPic, packPicId: packPicId, renderPackPics: renderPackPics, MINI_PICS: MINI_PICS,transit: transit, show: show, placeTabInd: placeTabInd, openSheet: openSheet, closeSheet: closeSheet, openSheets: openSheets, isOpen: isOpen,
     toast: toast, hideToast: hideToast, fieldErr: fieldErr, clearErr: clearErr, flash: flash,
     setPage: setPage, welcomeDemo: welcomeDemo, renderKids: renderKids, renderKidAvatars: renderKidAvatars, renderKidGrades: renderKidGrades, renderKidBagColors: renderKidBagColors, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, showBagAdd: showBagAdd, pageOfCell: pageOfCell, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
     fly: fly, stamp: stamp, showBubble: showBubble, showPlaceEdit: showPlaceEdit, showPicEdit: showPicEdit, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, stickSticker: stickSticker, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
     renderWeek: renderWeek, renderDay: renderDay, renderEdit: renderEdit, setEditOff: setEditOff, renderCellSheet: renderCellSheet, renderCopyRow: renderCopyRow, renderKidAfter: renderKidAfter, renderKidNote: renderKidNote, renderTplPreview: renderTplPreview, renderTplPick: renderTplPick, tplPreviewWeek: tplPreviewWeek, shortName: shortName,
     renderPacks: renderPacks, renderPackItems: renderPackItems, renderDaily: renderDaily, renderNoteItems: renderNoteItems, renderSupplies: renderSupplies,
-    renderEvents: renderEvents, renderMore: renderMore, renderLook: renderLook, renderTimes: renderTimes, renderKidsSheet: renderKidsSheet, renderGuards: renderGuards, renderHomeWho: renderHomeWho, renderDays: renderDays,
+    renderEvents: renderEvents, renderKidPick: renderKidPick, renderMore: renderMore, renderLook: renderLook, renderTimes: renderTimes, renderKidsSheet: renderKidsSheet, renderGuards: renderGuards, renderHomeWho: renderHomeWho, renderDays: renderDays,
     renderTeachItems: renderTeachItems, renderTeachOut: renderTeachOut, renderFamily: renderFamily, makeShot: makeShot, renderWelcomeShots: renderWelcomeShots, fitWelcomeShots: fitWelcomeShots, renderHelpPage: renderHelpPage, HELP_N: HELP_N, renderSelfTest: renderSelfTest, slideDay: slideDay
   };
 })();
