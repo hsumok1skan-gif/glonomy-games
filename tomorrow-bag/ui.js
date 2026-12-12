@@ -2027,6 +2027,11 @@ var UI = (function () {
     var st = S.settings;
     var ym = Logic.toKey(new Date()).slice(0, 7);
     var pt = Logic.periodTimes(st);
+    // R-122 내보내기 줄: 마지막으로 내보낸 날(오늘·n일 전·아직 안 함). 보관할 때가 됐으면 .due 점 표시
+    var tk = Logic.toKey(new Date());
+    var exAge = Logic.exportAge(S, tk);
+    var exVal = exAge < 0 ? '아직 안 함' : (exAge === 0 ? '오늘' : exAge + '일 전');
+    var exDue = Logic.backupDue(S, tk);
     var h = '<h1 class="set-h">설정</h1><div class="set-list">' +
       setRow('kids-open', '아이', S.kids.length + '명') +
       setRow('guard-open', '데리러 갈 사람', st.guardians.length + '명') +
@@ -2037,7 +2042,7 @@ var UI = (function () {
       // 선생님 모드는 부모가 쓰는 화면에 섞이지 않게 여기서 켤 때만 링크 줄이 보인다
       setRow('toggle-set', '선생님 모드', st.teacher ? '켜짐' : '꺼짐', ' data-k="teacher" aria-pressed="' + !!st.teacher + '"', st.teacher ? 'on' : '') +
       (st.teacher ? setRow('teacher-open', '반 준비물 링크', '', '', 'sub') : '') +
-      setRow('export-open', '내보내기', '') +
+      setRow('export-open', '내보내기', exVal, exDue ? ' aria-label="내보내기, ' + exVal + ', 보관할 때가 됐어요"' : '', exDue ? 'due' : '') +
       setRow('backup', '가져오기', '') +
       setRow('cal-open', '가방 달력', kid ? '스티커 ' + Logic.monthStickers(S.history, kid.id, ym) + '장' : '') +
       setRow('remind-open', '밤 알림', st.remindAt || '꺼짐') +
@@ -2337,6 +2342,10 @@ var UI = (function () {
         ty = Math.min(0, Math.max(bh - 844 * s, ty));
       }
       shot.style.transform = 'translate(' + tx.toFixed(1) + 'px, ' + ty.toFixed(1) + 'px) scale(' + s + ')';
+      // R-121 잘린 끝만 흐리게: 창이 화면 맨 위(ty === 0)·맨 아래(ty === 창높이 − 844·s)에 닿은 쪽은 잘린 것이 아니라서 흐리지 않는다
+      var atTop = ty === 0 || ty > -0.5, atBottom = ty === bh - 844 * s || ty - (bh - 844 * s) < 0.5;
+      box.classList.toggle('edge-top', atTop);
+      box.classList.toggle('edge-bottom', atBottom);
     }
   }
   // 처음 안내 카드가 자랄 수 있는 가장 큰 높이: 카드의 max-height(92dvh)와 바탕(#ov-welcome)의 안쪽 높이 가운데 작은 것

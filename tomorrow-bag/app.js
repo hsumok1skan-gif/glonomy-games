@@ -2411,7 +2411,7 @@
     go('bag');
     UI.toast(Logic.nameI(f.name) + (r.isNew ? ' 시간표를 넣었어요' : ' 시간표를 바꿨어요'), true);
   }
-  // ---- 받은 링크로 시작 (처음 안내): 대화방에서 복사한 글을 붙여 넣으면 링크를 연 것과 같게 넣는다 ----
+  // ---- 받은 링크·내보내기 글로 시작 (처음 안내): 대화방에서 복사한 글을 붙여 넣으면 링크를 연 것과 같게 넣고, 내보내기 글이면 통째로 옮겨 온다 ----
   // 링크를 다른 브라우저(대화앱 안 창 등)에서 열어 이 폰의 앱에 안 들어가는 경우를 위한 길이다
   function openJoin() {
     $('join-text').value = '';
@@ -2428,7 +2428,25 @@
   function joinGo() {
     var text = String($('join-text').value || '');
     UI.clearErr('join-text', 'join-err');
-    if (!text.trim()) return UI.fieldErr('join-text', 'join-err', '받은 링크를 붙여 넣어 주세요.');
+    if (!text.trim()) return UI.fieldErr('join-text', 'join-err', '받은 링크나 내보내기 글을 붙여 넣어 주세요.');
+    // 0) R-123 내보내기 글({ 로 시작): 휴대폰을 바꾼 사람이 처음 안내에서 바로 옮겨 온다 (설정 → 가져오기의 restore 와 같은 검사)
+    if (text.trim().charAt(0) === '{') {
+      var r = Store.parseImport(text);
+      if (!r.ok) return UI.fieldErr('join-text', 'join-err', r.errs.join(' '));
+      askConfirm('지금 내용을 내보내기 글의 내용(아이 ' + r.data.kids.length + '명)으로 바꿀까요?', '바꾸기', function () {
+        rememberUndo();
+        S = r.data;
+        S.settings.welcomed = true;
+        V.offset = 0;
+        save();
+        UI.closeSheet('sheet-join');
+        UI.closeSheet('ov-welcome'); UI.welcomeDemo(false); stopWelcome();
+        renderAll();
+        go('bag');
+        UI.toast('내보내기 글에서 옮겨 왔어요', true);
+      });
+      return;
+    }
     // 1) 가족 링크
     var fp = linkPart(text, '#f=');
     if (fp !== null) {
@@ -2453,8 +2471,8 @@
       applyTeach();
       return;
     }
-    // 3) 링크가 아닌 글
-    UI.fieldErr('join-text', 'join-err', '받은 링크를 찾지 못했어요. 주소에 #f= 나 #t= 가 든 링크를 붙여 넣어 주세요.');
+    // 3) 링크도 내보내기 글도 아닌 글
+    UI.fieldErr('join-text', 'join-err', '받은 링크를 찾지 못했어요. 주소에 #f= 나 #t= 가 든 링크나, 쓰던 휴대폰의 내보내기 글({ 로 시작)을 처음부터 끝까지 붙여 넣어 주세요.');
   }
 
   // ---- 부모 쪽: 선생님 링크(#t=…)를 열면 준비물을 지금 아이의 그날 알림장에 넣는다 ----
@@ -2549,9 +2567,43 @@
   }
 
   // ---- 내보내기·가져오기 ----
+  // R-122 내보내기 시트의 '마지막 보관' 한 줄
+  function showExportLast() {
+    var el = $('export-last');
+    if (!el) return;
+    var age = Logic.exportAge(S, todayKey());
+    el.textContent = age < 0 ? '아직 보관한 적이 없어요. 파일로 저장하거나 글을 복사해 두세요.' :
+      '마지막 보관: ' + (age === 0 ? '오늘' : age + '일 전') + (Logic.backupDue(S, todayKey()) ? ' · 다시 보관할 때예요' : '');
+  }
   function openExport() {
     $('export-text').value = Store.exportText(S);
+    showExportLast();
     openSheet('sheet-export');
+  }
+  // R-122 내보낸 날을 남긴다 (글 복사·파일로 저장 둘 다). 설정의 내보내기 줄과 시트의 한 줄을 다시 그린다
+  function markExported() {
+    S.settings.lastExportAt = todayKey();
+    save();
+    renderAll();
+    showExportLast();
+  }
+  // R-122 내보내기 글을 파일 하나(내일가방-YYYY-MM-DD.json)로 내려받는다. 기기 안에서만 만들고 밖으로 보내지 않는다
+  function exportFile() {
+    try {
+      var url = URL.createObjectURL(new Blob([Store.exportText(S)], { type: 'application/json' }));
+      var a = document.createElement('a');
+      a.href = url;
+      a.setAttribute('download', '내일가방-' + todayKey() + '.json');
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    } catch (e) {
+      return UI.toast('파일을 만들지 못했어요. 글 복사로 보관해 주세요');
+    }
+    markExported();
+    UI.toast('파일로 저장했어요. 내려받은 파일을 잘 보관해 두세요');
   }
   function openBackup() {
     $('restore-text').value = '';
@@ -3041,7 +3093,8 @@
     'family-copy': function () { copyText(familyMsg(V.family) + '\n' + V.family.link, '링크를 복사했어요. 카톡·문자 대화방에 붙여 넣어 주세요'); },
     'export-open': openExport,
     'backup': openBackup,
-    'copy-export': function () { copyText($('export-text').value, '내보내기 글을 복사했어요'); },
+    'copy-export': function () { copyText($('export-text').value, '내보내기 글을 복사했어요'); markExported(); },
+    'export-file': exportFile,
     'print': function () { go('bag'); try { window.print(); } catch (e) { UI.toast('인쇄할 수 없는 브라우저예요'); } },
     'sample-add': function () { UI.closeSheet('ov-welcome'); UI.welcomeDemo(false); stopWelcome(); addSample(); },
     'sample-del': removeSample,

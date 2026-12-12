@@ -73,6 +73,7 @@ var Store = (function () {
         welcomed: false,
         setupDone: false,
         remindAt: '',                                        // 달력 파일로 받은 밤 알림 시각 (받은 적 없으면 '')
+        lastExportAt: '',                                    // R-122 마지막으로 내보내기(글 복사·파일로 저장)한 날 YYYY-MM-DD (한 적 없으면 '')
         remindAsked: false,                                  // 다 챙김 창에서 밤 알림을 한 번 권했다
         installAsked: false,                                 // R-90 다 챙김 창에서 홈 화면에 앱 넣기를 한 번 권했다
         inviteAsked: false,                                  // R-96 첫 아이를 넣은 뒤 가족 링크(다른 보호자 폰에도 넣기)를 한 번 열었다
@@ -172,6 +173,8 @@ var Store = (function () {
     if (typeof go.since === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(go.since)) d.settings.goal.since = go.since;
     if (!Array.isArray(d.settings.guardians)) d.settings.guardians = base.settings.guardians.slice();
     if (!/^\d{2}:\d{2}$/.test(d.settings.remindAt)) d.settings.remindAt = '';
+    // R-122 마지막 내보내기 날: YYYY-MM-DD 날짜 꼴이 아니면 ''
+    if (typeof d.settings.lastExportAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.settings.lastExportAt)) d.settings.lastExportAt = '';
     d.settings.ptimes = Logic.periodTimes(d.settings).map(function (x) { return x.slice(); });
     var gp = d.settings.gradeP;
     if (!gp || typeof gp !== 'object') gp = d.settings.gradeP = {};

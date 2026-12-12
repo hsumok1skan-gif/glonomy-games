@@ -1302,6 +1302,24 @@ var Logic = (function () {
     ].join('\r\n') + '\r\n';
   }
 
+  // ---- R-122 내보내기 보관 알림 ----
+  // 마지막 내보내기에서 며칠 지났나. 한 적 없거나 날짜가 틀리면 -1, 기기 날짜가 뒤로 가 있으면 0(오늘)
+  function exportAge(state, todayKey) {
+    var at = state && state.settings && state.settings.lastExportAt;
+    if (typeof at !== 'string' || !validKey(at) || !validKey(todayKey)) return -1;
+    return Math.max(0, Math.round((fromKey(todayKey) - fromKey(at)) / 86400000));
+  }
+  // 보관할 때가 됐나: 예시가 아닌 아이가 1명 이상이고 가방 기록이 5줄 이상인데,
+  // 내보낸 적이 없거나 마지막 내보내기에서 30일 넘게 지났으면 true
+  var BACKUP_DAYS = 30, BACKUP_MIN_HISTORY = 5;
+  function backupDue(state, todayKey) {
+    if (!state || !Array.isArray(state.kids) || !Array.isArray(state.history)) return false;
+    if (!state.kids.some(function (k) { return k && !k.sample; })) return false;
+    if (state.history.length < BACKUP_MIN_HISTORY) return false;
+    var age = exportAge(state, todayKey);
+    return age < 0 || age > BACKUP_DAYS;
+  }
+
   // R-95 물건의 집 안 놓는 곳 (S.places 키는 norm·소문자 이름). 없으면 ''
   function placeOf(S, name) {
     var pl = S && S.places;
@@ -1703,6 +1721,21 @@ var Logic = (function () {
     eq('밤 알림 요일', ri.indexOf('BYDAY=SU,MO,TU,WE,TH') >= 0, true);
     eq('밤 알림 시작 (금요일은 일요일로)', remindIcs('20:30', '2026-11-13').indexOf('DTSTART:20261115T203000') >= 0, true);
     eq('밤 알림 줄바꿈', ri.replace(/\r\n/g, '').indexOf('\n'), -1);
+    // 9-8-2) R-122 내보내기 보관 알림: 아이 1명·가방 기록 5줄일 때 31일 전이면 알리고, 오늘·30일 전이면 알리지 않는다
+    function bkState(at, nHist, sample) {
+      var hs = [];
+      for (var bi = 0; bi < nHist; bi++) hs.push({ kid: 'bk', date: addDays('2026-11-02', bi), total: 3, done: 3, missed: [] });
+      var bkKid = { id: 'bk', name: '보관' };
+      if (sample) bkKid.sample = true;
+      return { kids: [bkKid], history: hs, settings: { lastExportAt: at } };
+    }
+    eq('보관 알림 31일 전', backupDue(bkState(addDays('2026-12-13', -31), 5), '2026-12-13'), true);
+    eq('보관 알림 오늘', backupDue(bkState('2026-12-13', 5), '2026-12-13'), false);
+    eq('보관 알림 30일 전', backupDue(bkState(addDays('2026-12-13', -30), 5), '2026-12-13'), false);
+    eq('보관 알림 한 적 없음', backupDue(bkState('', 5), '2026-12-13'), true);
+    eq('보관 알림 기록 4줄', backupDue(bkState('', 4), '2026-12-13'), false);
+    eq('보관 알림 예시 아이만', backupDue(bkState('', 5, true), '2026-12-13'), false);
+    eq('마지막 내보내기 며칠 전', exportAge(bkState('2026-12-10', 0), '2026-12-13') + '|' + exportAge(bkState('', 0), '2026-12-13'), '3|-1');
     // 9-9) 연속으로 다 챙긴 날: 2026-11-06(금)·11-09(월)·11-10(화)는 주말을 넘어 이어지고, 11-05(목)은 덜 챙겨 끊긴다
     var skh = [
       { kid: 'k', date: '2026-11-05', total: 5, done: 4 },
@@ -1899,7 +1932,7 @@ var Logic = (function () {
     label: label, shortLabel: shortLabel, relLabel: relLabel, dayLabel: dayLabel, shortDay: shortDay, nameI: nameI,
     buildBag: buildBag, itemPacks: itemPacks, packItemOut: packItemOut, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, dismissal: dismissal, HOME_NAME: HOME_NAME, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
     iconFor: iconFor, picFor: picFor, picKey: picKey, isIconId: isIconId, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, stickerDay: stickerDay, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,
-    missCounts: missCounts, upcoming: upcoming, buyText: buyText,setupSteps: setupSteps, gradeWeek: gradeWeek, parseWeekText: parseWeekText, defaultTimes: defaultTimes, periodTimes: periodTimes, checkTimes: checkTimes, lunchAfter: lunchAfter, nowPeriod: nowPeriod, periodDone: periodDone, MAX_P: MAX_P, shareText: shareText, doneText: doneText, teacherPack: teacherPack, teacherUnpack: teacherUnpack, mergeTeacher: mergeTeacher, familyPack: familyPack, familyUnpack: familyUnpack, mergeFamily: mergeFamily, remindIcs: remindIcs, selfTest: selfTest, findPack: findPack, norm: norm, splitQty: splitQty,
+    missCounts: missCounts, upcoming: upcoming, buyText: buyText,setupSteps: setupSteps, gradeWeek: gradeWeek, parseWeekText: parseWeekText, defaultTimes: defaultTimes, periodTimes: periodTimes, checkTimes: checkTimes, lunchAfter: lunchAfter, nowPeriod: nowPeriod, periodDone: periodDone, MAX_P: MAX_P, shareText: shareText, doneText: doneText, teacherPack: teacherPack, teacherUnpack: teacherUnpack, mergeTeacher: mergeTeacher, familyPack: familyPack, familyUnpack: familyUnpack, mergeFamily: mergeFamily, remindIcs: remindIcs, backupDue: backupDue, exportAge: exportAge, selfTest: selfTest, findPack: findPack, norm: norm, splitQty: splitQty,
     GROUPS: GROUPS, GROUP_NAME: GROUP_NAME
   };
 })();

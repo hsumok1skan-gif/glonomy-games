@@ -702,6 +702,10 @@ body.reduce .strip button.home-pk { transition: none; }
 .set-row.on .val { color: var(--sub); font-weight: 800; }
 .set-row .chev { flex: none; font-size: var(--t-4); color: var(--muted); line-height: 1; }
 .set-row.sub .nm { padding-left: 14px; font-weight: 600; color: var(--sub); }
+/* R-122 보관할 때가 된 내보내기 줄: 이름 뒤 점 표시 */
+.set-row.due .nm::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+.set-row.due .val { color: var(--accent); font-weight: 800; }
+.export-last { margin: 6px 0 0; font-size: var(--t-2); color: var(--muted); }
 
 /* 교시 시간 시트 */
 .times-list { flex: none; display: flex; flex-direction: column; gap: 4px; }
@@ -1102,6 +1106,11 @@ body.reduce .bad { animation: none; }
 .welcome-shots .pager { flex: none; height: calc(var(--shot-h) + 8px); }
 .welcome-shots .pg { display: flex; justify-content: center; align-items: flex-start; }
 .welcome-shots .shot-box { pointer-events: none; box-shadow: 0 4px 14px var(--shadow-lift); width: min(calc(390px * var(--shot-s)), 100%); height: var(--shot-h); }
+/* R-121 미리보기 창 위·아래 잘린 끝 10% 를 흐리게: 글자 중간에서 뚝 잘려 보이지 않게 한다. 화면 맨 위·맨 아래에 닿은 쪽(ui.js aimWelcomeShots 가 edge-top·edge-bottom 을 붙임)은 흐리지 않는다. 도움말(#help-body)의 .shot-box 에는 걸리지 않는다 */
+.welcome-shots .shot-box { mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent); }
+.welcome-shots .shot-box.edge-top { mask-image: linear-gradient(to bottom, #000 90%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 90%, transparent); }
+.welcome-shots .shot-box.edge-bottom { mask-image: linear-gradient(to bottom, transparent, #000 10%); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10%); }
+.welcome-shots .shot-box.edge-top.edge-bottom { mask-image: none; -webkit-mask-image: none; }
 /* 미리보기가 있으면 위 가방 그림은 숨긴다: 미리보기 첫 장(가방 그림)과 겹치지 않고, 그 자리를 미리보기 창에 준다 (app.js openWelcome 은 이때 welcomeDemo 를 돌리지 않는다) */
 #ov-welcome .sheet:has(.welcome-shots:not([hidden])) #welcome-demo { display: none; }
 /* 휴대폰 세로 화면: 처음 안내 카드를 화면 높이만큼 세우고 내용을 세로 전체에 펴서, 카드 위아래에 빈 종이색이 남지 않게 한다 (남는 높이는 fitWelcomeShots 가 미리보기 창에 먼저 준다) */
