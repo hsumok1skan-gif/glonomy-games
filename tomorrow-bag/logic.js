@@ -1275,6 +1275,72 @@ var Logic = (function () {
     return { kid: kid, isNew: isNew };
   }
 
+  // ---- R-125 이어서 챙기기 링크: 그날 가방에서 챙긴 표시·뺀 물건을 링크 주소(#b=…) 안에 담아 다른 보호자 폰으로 넘긴다 (서버 없음) ----
+  // 담는 꼴: JSON { v:1, n:아이 이름, d:날짜, c:[그날 checks 이름], s:[그날 skips 이름] } → UTF-8 → base64url
+  var BAG_NAME_MAX = 40, BAG_LIST_MAX = 200;
+  function bagStatePack(state, kid, k) {
+    function names(list) {
+      return (Array.isArray(list) ? list : []).filter(function (x) { return typeof x === 'string'; }).map(norm)
+        .filter(function (x) { return x && x.length <= BAG_NAME_MAX; }).slice(0, BAG_LIST_MAX);
+    }
+    var ck = checkKey(kid.id, k);
+    return b64url(utf8Bytes(JSON.stringify({ v: 1, n: norm(kid.name), d: k,
+      c: names(state.checks && state.checks[ck]), s: names(state.skips && state.skips[ck]) })));
+  }
+  // 링크에서 다시 읽기. 꼴이 틀리면(날짜가 없는 날·배열 아님·글자 아님·이름 40자 초과) null. 받은 값은 믿지 않는다
+  function bagStateUnpack(s) {
+    var b = unb64url(String(s || ''));
+    if (!b) return null;
+    var o;
+    try { o = JSON.parse(bytesText(b)); } catch (e) { return null; }
+    if (!o || o.v !== 1 || typeof o.n !== 'string' || typeof o.d !== 'string' || !validKey(o.d)) return null;
+    if (!Array.isArray(o.c) || !Array.isArray(o.s) || o.c.length > BAG_LIST_MAX || o.s.length > BAG_LIST_MAX) return null;
+    var name = norm(o.n);
+    if (!name || name.length > BAG_NAME_MAX) return null;
+    function names(list) {
+      var out = [];
+      for (var i = 0; i < list.length; i++) {
+        if (typeof list[i] !== 'string') return null;
+        var n = norm(list[i]);
+        if (!n || n.length > BAG_NAME_MAX) return null;
+        if (out.indexOf(n) < 0) out.push(n);
+      }
+      return out;
+    }
+    var c = names(o.c), sk = names(o.s);
+    if (!c || !sk) return null;
+    return { n: name, d: o.d, c: c, s: sk };
+  }
+  // 받는 쪽: 이 폰의 그날 가방(buildBag)에 있는 이름(norm·소문자 비교)만 챙긴 표시에 중복 없이 합친다. 가방에 없는 이름은 버린다.
+  // 보낸 쪽이 '내일은 빼기' 한 물건도 이 폰 가방에 있고 아직 챙기지 않았을 때만 그날 뺀 것으로 맞춘다. 같은 링크를 또 열어도 늘어나지 않는다.
+  function mergeBagState(state, kid, b) {
+    var have = {};
+    buildBag(state, kid, b.d).items.forEach(function (it) { have[norm(it.name).toLowerCase()] = it.name; });
+    var ck = checkKey(kid.id, b.d);
+    if (!state.checks || typeof state.checks !== 'object') state.checks = {};
+    var list = Array.isArray(state.checks[ck]) ? state.checks[ck] : [];
+    var added = 0, skipped = 0;
+    (b.c || []).forEach(function (x) {
+      var nm = have[norm(x).toLowerCase()];
+      if (!nm || list.indexOf(nm) >= 0) return;
+      list.push(nm);
+      added++;
+    });
+    if (list.length) state.checks[ck] = list;
+    var sk = (state.skips && Array.isArray(state.skips[ck])) ? state.skips[ck] : [];
+    (b.s || []).forEach(function (x) {
+      var nm = have[norm(x).toLowerCase()];
+      if (!nm || list.indexOf(nm) >= 0 || sk.indexOf(nm) >= 0) return;
+      sk.push(nm);
+      skipped++;
+    });
+    if (skipped) {
+      if (!state.skips || typeof state.skips !== 'object') state.skips = {};
+      state.skips[ck] = sk;
+    }
+    return { added: added, skipped: skipped };
+  }
+
   // ---- 밤 알림: 다음 날 학교 가는 밤(일~목)마다 울리는 달력 파일 글 (서버 없음, 아이 이름은 넣지 않는다) ----
   // 시작은 todayKey 부터 처음 오는 일~목. UID 를 고정해 시각을 바꿔 다시 넣으면 그 일정을 고치게 한다
   function remindIcs(time, todayKey) {
@@ -1715,6 +1781,23 @@ var Logic = (function () {
     eq('가족 링크 받기 사람', far.settings.guardians.join(','), '할머니,엄마,아빠');
     mergeFamily(far, fp2, faId);
     eq('같은 가족 링크 또 열기', far.packs.length + '|' + far.notes.length + '|' + far.notes[0].items.length, '3|2|2');
+    // 9-7b) R-125 이어서 챙기기 링크: 담은 것을 다시 읽으면 같고, 받는 폰 가방에 없는 이름(색종이)은 합치지 않고, 또 열어도 늘어나지 않는다
+    var hs = { packs: [], rules: [], daily: ['물병', '필통', '실내화'], notes: [{ id: 'h1', kid: 'k', date: '2026-10-26', items: ['색종이'] }],
+      checks: { 'k|2026-10-26': ['물병', '색종이'] }, skips: { 'k|2026-10-26': ['실내화'] }, settings: { holidays: [] } };
+    var hk = { id: 'k', name: '서아', week: { 1: { p: [], after: [] } } };
+    var hb = bagStateUnpack(bagStatePack(hs, hk, '2026-10-26'));
+    eq('이어서 챙기기 링크 왕복', hb ? hb.n + '|' + hb.d + '|' + hb.c.join(',') + '|' + hb.s.join(',') : '', '서아|2026-10-26|물병,색종이|실내화');
+    eq('망가진 이어서 챙기기 링크', bagStateUnpack('@@'), null);
+    eq('선생님 링크는 이어서 챙기기 링크가 아님', bagStateUnpack(teacherPack({ c: '2반', d: '2026-10-26', i: ['풀'], m: '' })), null);
+    eq('이어서 챙기기 링크 없는 날', bagStateUnpack(b64url(utf8Bytes(JSON.stringify({ v: 1, n: '서아', d: '2026-02-30', c: [], s: [] })))), null);
+    eq('이어서 챙기기 링크 41자 이름', bagStateUnpack(b64url(utf8Bytes(JSON.stringify({ v: 1, n: '서아', d: '2026-10-26', c: [new Array(42).join('가')], s: [] })))), null);
+    eq('이어서 챙기기 링크 배열 아님', bagStateUnpack(b64url(utf8Bytes(JSON.stringify({ v: 1, n: '서아', d: '2026-10-26', c: '물병', s: [] })))), null);
+    var hr = { packs: [], rules: [], daily: ['물병', '필통', '실내화'], notes: [], checks: { 'z|2026-10-26': ['필통'] }, skips: {}, settings: { holidays: [] } };
+    var hz = { id: 'z', name: '서아', week: { 1: { p: [], after: [] } } };
+    var hm = hb ? mergeBagState(hr, hz, hb) : { added: -1 };
+    eq('이어서 챙기기 가방에 없는 이름은 합치지 않음', hm.added + '|' + (hr.checks['z|2026-10-26'] || []).join(','), '1|필통,물병');
+    eq('이어서 챙기기 뺀 물건 맞춤', (hr.skips['z|2026-10-26'] || []).join(',') + '|' + buildBag(hr, hz, '2026-10-26').items.length, '실내화|2');
+    eq('같은 이어서 챙기기 링크 또 열기', (hb ? mergeBagState(hr, hz, hb).added : -1) + '|' + (hr.checks['z|2026-10-26'] || []).length + '|' + (hr.skips['z|2026-10-26'] || []).length, '0|2|1');
     // 9-8) 밤 알림 달력 파일: 2026-11-08 은 일요일이라 그날부터, 금요일(11/13)이면 일요일(11/15)부터, 줄바꿈은 모두 CRLF
     var ri = remindIcs('21:00', '2026-11-08');
     eq('밤 알림 시작 (일요일은 그날)', ri.indexOf('DTSTART:20261108T210000') >= 0, true);
@@ -1932,7 +2015,7 @@ var Logic = (function () {
     label: label, shortLabel: shortLabel, relLabel: relLabel, dayLabel: dayLabel, shortDay: shortDay, nameI: nameI,
     buildBag: buildBag, itemPacks: itemPacks, packItemOut: packItemOut, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, dismissal: dismissal, HOME_NAME: HOME_NAME, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
     iconFor: iconFor, picFor: picFor, picKey: picKey, isIconId: isIconId, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, stickerDay: stickerDay, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,
-    missCounts: missCounts, upcoming: upcoming, buyText: buyText,setupSteps: setupSteps, gradeWeek: gradeWeek, parseWeekText: parseWeekText, defaultTimes: defaultTimes, periodTimes: periodTimes, checkTimes: checkTimes, lunchAfter: lunchAfter, nowPeriod: nowPeriod, periodDone: periodDone, MAX_P: MAX_P, shareText: shareText, doneText: doneText, teacherPack: teacherPack, teacherUnpack: teacherUnpack, mergeTeacher: mergeTeacher, familyPack: familyPack, familyUnpack: familyUnpack, mergeFamily: mergeFamily, remindIcs: remindIcs, backupDue: backupDue, exportAge: exportAge, selfTest: selfTest, findPack: findPack, norm: norm, splitQty: splitQty,
+    missCounts: missCounts, upcoming: upcoming, buyText: buyText,setupSteps: setupSteps, gradeWeek: gradeWeek, parseWeekText: parseWeekText, defaultTimes: defaultTimes, periodTimes: periodTimes, checkTimes: checkTimes, lunchAfter: lunchAfter, nowPeriod: nowPeriod, periodDone: periodDone, MAX_P: MAX_P, shareText: shareText, doneText: doneText, teacherPack: teacherPack, teacherUnpack: teacherUnpack, mergeTeacher: mergeTeacher, familyPack: familyPack, familyUnpack: familyUnpack, mergeFamily: mergeFamily, bagStatePack: bagStatePack, bagStateUnpack: bagStateUnpack, mergeBagState: mergeBagState, remindIcs: remindIcs, backupDue: backupDue, exportAge: exportAge, selfTest: selfTest, findPack: findPack, norm: norm, splitQty: splitQty,
     GROUPS: GROUPS, GROUP_NAME: GROUP_NAME
   };
 })();

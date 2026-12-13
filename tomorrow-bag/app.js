@@ -702,9 +702,12 @@
       UI.closeSheet('sheet-kids');
       // 기본 시간표로 칸을 채웠으면 그 시간표가 만든 내일 가방을 바로 보여 준다
       if (filled) {
-        V.offset = 0; V.firstBag = true; renderAll(); go('bag');
         // 처음 한 번: '시작하기'로 넣은 내 아이 가방에서도 네 곳을 차례로 짚어 준다 (R-78)
-        if (S.settings.tourSeen === false) { V.tour = 0; if (!tourSync(UI.showTour(0))) endTour(); else setTimeout(placeTour, 300); }
+        // R-126 둘러보기를 할 것이면 가방을 그리기 전에 V.tour 를 둔다 (초대 줄·형제 줄·'교과서는 학교에 둬요' 를 둘러보기 중에는 그리지 않게)
+        var tourOn = S.settings.tourSeen === false;
+        if (tourOn) V.tour = 0;
+        V.offset = 0; V.firstBag = true; renderAll(); go('bag');
+        if (tourOn) { if (!tourSync(UI.showTour(0))) endTour(); else setTimeout(placeTour, 300); }
       }
       else go('week');
     }
@@ -2375,10 +2378,12 @@
     for (var d = 1; d <= 5; d++) after += f.week[d].after.length;
     V.family = { name: k.name, link: link };
     // R-96 가족 링크를 한 번 열면 처음 가방 카드·처음 설정 카드의 초대 버튼을 다시 그리지 않는다
-    if (S.settings.inviteAsked !== true) { S.settings.inviteAsked = true; save(); }
+    var hadInvite = V.invite !== null || S.settings.inviteAsked !== true;
     V.invite = null;
+    if (S.settings.inviteAsked !== true) { S.settings.inviteAsked = true; save(); }
     var ir = $('invite-row');
     if (ir) ir.parentNode.removeChild(ir);
+    if (hadInvite) renderAll();   // R-126 초대 줄이 빠진 자리에 형제 줄이 이어서 나타난다
     UI.renderFamily({ name: f.name, grade: f.grade, periods: f.periods, after: after, packs: f.packs.length, notes: f.notes.length, link: link, qr: qr });
     openSheet('sheet-family');
     // 화면에 글을 두지 않고 알림으로만 (선생님 링크와 같다)
@@ -2410,6 +2415,47 @@
     renderAll();
     go('bag');
     UI.toast(Logic.nameI(f.name) + (r.isNew ? ' 시간표를 넣었어요' : ' 시간표를 바꿨어요'), true);
+  }
+  // ---- R-125 이어서 챙기기 링크: 그날 가방에서 챙긴 표시를 링크 주소(#b=…) 안에 담아 다른 보호자 폰으로 넘긴다. 서버 없음 ----
+  function bagHandoff() {
+    var kid = curKid();
+    if (!kid || V.kidMode) return;
+    var k = bagKey();
+    var link = location.href.split('#')[0] + '#b=' + Logic.bagStatePack(S, kid, k);
+    var pr = Logic.progress(S, kid, Logic.buildBag(S, kid, k));
+    var msg = Logic.nameI(kid.name) + ' ' + Logic.dayLabel(k) + ' 가방을 ' + pr.done + '/' + pr.total + '개까지 챙겼어요. 링크를 열면 이어서 챙길 수 있어요.';
+    shareLink(kid.name + ' 가방 이어서 챙기기', msg, link);
+  }
+  // 받는 쪽: 같은 이름의 내 아이(예시 아님)가 있어야 한다. 없으면 null
+  function bagKidFor(b) {
+    return S.kids.filter(function (x) { return !x.sample && Logic.norm(x.name) === b.n; })[0] || null;
+  }
+  // 그 아이의 그날 가방에 챙긴 표시를 합치고 가방 시트를 연다 (Logic.mergeBagState). 시간표·알림장·다른 아이는 건드리지 않는다
+  function applyBagState(b) {
+    var kid = bagKidFor(b);
+    if (!kid) return UI.toast('먼저 가족 링크로 시간표를 받아 주세요');
+    if (UI.isOpen('ov-welcome')) { S.settings.welcomed = true; UI.closeSheet('ov-welcome'); UI.welcomeDemo(false); stopWelcome(); }
+    rememberUndo();
+    var r = Logic.mergeBagState(S, kid, b);
+    S.cur = kid.id;
+    save();
+    V.offset = offsetTo(b.d);
+    renderAll();
+    go('bag');
+    openBag();
+    if (!r.added && !r.skipped) {
+      undoSnap = null;
+      return UI.toast(Logic.shortLabel(b.d) + ' 가방에 받은 챙긴 표시가 이미 다 들어 있어요');
+    }
+    UI.toast(Logic.shortLabel(b.d) + ' 가방에 ' + r.added + '개가 이미 챙겨져 있어요' + (r.skipped ? ' · 이날 뺀 ' + r.skipped + '개도 맞췄어요' : ''), true);
+  }
+  function readBagHash() {
+    var h = location.hash || '';
+    if (h.indexOf('#b=') !== 0) return;
+    var b = Logic.bagStateUnpack(h.slice(3));
+    clearHash();
+    if (!b) return UI.toast('이어서 챙기기 링크를 읽지 못했어요. 링크를 다시 받아 주세요');
+    applyBagState(b);
   }
   // ---- 받은 링크·내보내기 글로 시작 (처음 안내): 대화방에서 복사한 글을 붙여 넣으면 링크를 연 것과 같게 넣고, 내보내기 글이면 통째로 옮겨 온다 ----
   // 링크를 다른 브라우저(대화앱 안 창 등)에서 열어 이 폰의 앱에 안 들어가는 경우를 위한 길이다
@@ -2469,6 +2515,16 @@
       if (UI.isOpen('ov-welcome')) { S.settings.welcomed = true; save(); UI.closeSheet('ov-welcome'); UI.welcomeDemo(false); stopWelcome(); }
       pendingTeach = t;
       applyTeach();
+      return;
+    }
+    // 2-2) R-125 이어서 챙기기 링크(#b=): 링크를 연 것과 같은 길(applyBagState)로 넣는다
+    var bp = linkPart(text, '#b=');
+    if (bp !== null) {
+      var bs = Logic.bagStateUnpack(bp);
+      if (!bs) return UI.fieldErr('join-text', 'join-err', '이어서 챙기기 링크가 잘렸거나 바뀌었어요. 링크 전체를 다시 복사해 주세요.');
+      if (!bagKidFor(bs)) return UI.fieldErr('join-text', 'join-err', '먼저 가족 링크로 시간표를 받아 주세요.');
+      UI.closeSheet('sheet-join');
+      applyBagState(bs);
       return;
     }
     // 3) 링크도 내보내기 글도 아닌 글
@@ -2647,6 +2703,7 @@
     V.tour = null;
     UI.hideTour();
     if (S.settings.tourSeen !== true) { S.settings.tourSeen = true; save(); }
+    renderAll();   // R-126 둘러보기가 끝난 직후 초대 줄(없으면 형제 줄)과 '교과서는 학교에 둬요' 가 나타난다
   }
   function tourNext() {
     if (V.tour === null) return;
@@ -2874,6 +2931,7 @@
     'bag-add-close': function () { UI.showBagAdd(false); },
     'carry-check': carryCheck,
     'bag-done': bagDone,
+    'bag-handoff': bagHandoff,
     'skip-item': function (b) { skipItem(b.getAttribute('data-name')); },
     'morning-toggle': function (b) { morningToggle(b.getAttribute('data-name')); },
     'wear-toggle': function (b) { wearToggle(b.getAttribute('data-name')); },
@@ -3136,7 +3194,7 @@
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
     'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-term': 'termNew', 'week-term': 'kid', 'week-term-del': 'kid', 'form-after': 'after', 'form-event': 'kid',
-    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-who-set': 'homeWho',
+    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'bag-handoff': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-who-set': 'homeWho',
     'teach-add': 'teach', 'teach-item-del': 'teach', 'form-teacher': 'teach', 'teach-share': 'teach', 'teach-copy': 'teach', 'teach-edit': 'teach', 'family-share': 'family', 'family-copy': 'family',
     'times-default': 'times', 'form-times': 'times', 'help-step': 'help', 'kid-after-pack': 'kidAfter', 'kid-after-day': 'kidAfter', 'kid-after-who': 'kidAfter',
     'kid-next': 'kidAfter', 'kid-back': 'kidAfter', 'kid-skip': 'kidAfter', 'kid-after-add': 'kidAfter', 'kid-after-remove': 'kidAfter',
@@ -3311,6 +3369,8 @@
       UI.hideBubble();
     }
     if (s.day) { s.drag.style.transform = 'translateX(' + Math.round(dx * DAY_PULL) + 'px)'; return; }
+    // R-124 처음 안내 미리보기는 쪽이 겹쳐 흐려지며 바뀐다: 미는 동안 track 을 옮기지 않고, 놓을 때 settle 이 쪽만 바꾼다
+    if (s.el.getAttribute('data-pg') === 'welcome') return;
     var max = (+s.el.getAttribute('data-n') || 1) - 1;
     var outside = (s.cur <= 0 && dx > 0) || (s.cur >= max && dx < 0);
     s.drag.style.transform = 'translateX(calc(' + (-s.cur * 100) + '% + ' + Math.round(outside ? dx * EDGE_PULL : dx) + 'px))';
@@ -3540,6 +3600,7 @@
     window.addEventListener('resize', function () { if (UI.isOpen('ov-welcome')) UI.fitWelcomeShots(); });
     window.addEventListener('hashchange', readTeachHash);
     window.addEventListener('hashchange', readFamilyHash);
+    window.addEventListener('hashchange', readBagHash);   // R-125 이어서 챙기기 링크(#b=)
     popHash = location.hash || '';
     // 새로 고침으로 다시 열면 시트는 닫혀 있는데 기록에 옛 sheet 표시가 남아 있을 수 있어 지운다
     try { if (history.state && history.state.sheet) history.replaceState(null, ''); } catch (x) { /* 그대로 */ }
@@ -3549,6 +3610,7 @@
     if (!S.settings.welcomed && !/^#t=/.test(location.hash || '')) openWelcome();
     readTeachHash();
     readFamilyHash();
+    readBagHash();
     readShareParams();   // R-117 다른 앱에서 공유로 받은 알림장 글
   }
 

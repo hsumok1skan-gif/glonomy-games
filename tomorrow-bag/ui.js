@@ -215,7 +215,8 @@ var UI = (function () {
     var n = Math.max(1, pages.length);
     cur = Math.max(0, Math.min(cur || 0, n - 1));
     var h = '<div class="pager" data-pg="' + id + '" data-n="' + n + '" data-cur="' + cur + '"><div class="track" style="transform:translateX(' + (-cur * 100) + '%)">';
-    pages.forEach(function (p) { h += '<div class="pg"' + (p.g ? ' data-g="' + p.g + '"' : '') + '>' + p.html + '</div>'; });
+    // 지금 쪽 .pg 에만 class 'cur' (R-124: 처음 안내는 쪽을 겹쳐 놓고 cur 쪽만 보이게 한다)
+    pages.forEach(function (p, i) { h += '<div class="pg' + (i === cur ? ' cur' : '') + '"' + (p.g ? ' data-g="' + p.g + '"' : '') + '>' + p.html + '</div>'; });
     return h + '</div></div>' + dotsHTML(id, n, cur);
   }
   function dotsHTML(id, n, cur) {
@@ -245,7 +246,10 @@ var UI = (function () {
       var c = dots.querySelector('.pg-count');
       if (c) c.textContent = (n + 1) + ' / ' + (max + 1);
     }
-    var pg = pager.querySelectorAll('.pg')[n];
+    // 이 pager 의 지금 쪽에만 'cur' 를 붙이고 나머지에서는 뗀다 (R-124)
+    var pgs = pager.querySelectorAll('.pg');
+    for (var p = 0; p < pgs.length; p++) pgs[p].classList.toggle('cur', p === n);
+    var pg = pgs[n];
     var g = pg && pg.getAttribute('data-g');
     var band = document.querySelector('[data-band="' + id + '"]');
     // 쪽마다 칩 하나인 띠(role=tablist, 처음 안내 R-120): 칩의 data-n 으로 .on 과 aria-selected 를 옮긴다
@@ -523,12 +527,15 @@ var UI = (function () {
 
   // 처음 설정 3단계 카드: 날짜 카드 자리를 대신해 머리에 그 날짜를 보인다. 셋을 다 끝내거나(app.js renderAll 이 setupDone 을 저장) 건너뛰면(setup-skip) 그리지 않는다
   // R-96 첫 아이를 넣자마자 다른 보호자 초대: submitKid 가 V.invite 에 그 아이 id 를 둔다. 가족 링크를 한 번 열면(inviteAsked) 다시 그리지 않는다
+  // R-126 권유는 한 번에 하나씩: 둘러보기 중(V.tour !== null)에는 초대 줄·형제 줄 모두 그리지 않고, 끝나면 초대 줄 → (가족 링크를 연 뒤) 형제 줄 차례로 나온다
   function inviteOn(S, V, kid) {
+    if (V && V.tour !== null && V.tour !== undefined) return false;   // 둘러보기 중 (V.tour !== null)
     return !!(kid && !kid.sample && V && V.invite === kid.id && !V.kidMode && S.settings.inviteAsked === false);
   }
   // R-102 첫 아이 뒤 형제 넣기 권하기: 예시가 아닌 아이가 1명이고 아직 묻지 않았으면(siblingAsked false) 카드 맨 아래에 두 버튼
   function siblingOn(S, V) {
     if (!S || !S.settings || S.settings.siblingAsked !== false) return false;
+    if (V && V.tour !== null && V.tour !== undefined) return false;   // 둘러보기 중 (V.tour !== null)
     if (V && V.kidMode) return false;
     var own = (S.kids || []).filter(function (x) { return x && !x.sample; });
     return own.length === 1;
@@ -557,10 +564,10 @@ var UI = (function () {
         (r.s.done ? '<span class="tiny">끝</span>' : '<button class="btn small" type="button" data-act="' + r.act + '"' + r.extra + '>' + esc(r.label) + '</button>') + '</div>';
     });
     // 카드 맨 아래: 다른 보호자 폰에도 같은 시간표를 넣는 가족 링크 (R-96)
-    if (inviteOn(S, V, kid)) h += '<div class="invite-row" id="invite-row"><span class="tiny">함께 챙기는 보호자 폰에도 같은 시간표를 넣어요</span>' +
-      '<button class="btn small wide invite-btn" type="button" data-act="family-link" data-id="' + kid.id + '">다른 보호자 폰에도 넣기</button></div>';
-    // 카드 맨 아래: 형제 넣기 권하기 (R-102)
-    h += siblingRow(S, V);
+    var inviteRow = inviteOn(S, V, kid) ? '<div class="invite-row" id="invite-row"><span class="tiny">함께 챙기는 보호자 폰에도 같은 시간표를 넣어요</span>' +
+      '<button class="btn small wide invite-btn" type="button" data-act="family-link" data-id="' + kid.id + '">다른 보호자 폰에도 넣기</button></div>' : '';
+    // 카드 맨 아래: 초대 줄이 있으면 그것만, 없을 때만 형제 넣기 권하기 (R-102, R-126 한 번에 하나씩)
+    h += inviteOn(S, V, kid) ? inviteRow : (siblingOn(S, V) ? siblingRow(S, V) : '');
     return h + '</div>';
   }
 
@@ -570,15 +577,19 @@ var UI = (function () {
     var parts = [];
     PAGE_G.forEach(function (g) { if (cnt[g]) parts.push(PAGE_NAME[g] + ' ' + cnt[g].t); });
     // R-96 첫 아이를 넣자마자 다른 보호자 폰에도 넣기 (가족 링크)
-    var invite = inviteOn(S, V, kid) ? '<div class="invite-row" id="invite-row"><span class="tiny">함께 챙기는 보호자 폰에도 같은 가방이 생겨요</span>' +
+    var inviteRow = inviteOn(S, V, kid) ? '<div class="invite-row" id="invite-row"><span class="tiny">함께 챙기는 보호자 폰에도 같은 가방이 생겨요</span>' +
       '<button class="btn small wide invite-btn" type="button" data-act="family-link" data-id="' + kid.id + '">다른 보호자 폰에도 넣기</button></div>' : '';
+    // R-126 둘러보기 중에는 '교과서는 학교에 둬요' 버튼도 그리지 않는다 (끝나면 app.js endTour 가 다시 그려 나타난다)
+    var touring = !!(V && V.tour !== null && V.tour !== undefined);   // V.tour !== null
+    var stay = touring ? '' : '<button class="btn small" type="button" data-act="stay-textbooks">교과서는 학교에 둬요</button>';
     return '<div class="card first-bag no-print" id="first-bag">' +
       '<h3>' + esc(Logic.dayLabel(bag.date)) + ' 가방이 만들어졌어요</h3>' +
       '<p class="fb-count">' + esc(parts.join(' · ') || '챙길 물건 0') + '</p>' +
       '<p class="tiny">시간표의 수업마다 챙길 물건을 모았어요. 다른 날도 시간표만 맞으면 저절로 바뀌어요.</p>' +
-      '<div class="row wrap"><button class="btn small" type="button" data-act="stay-textbooks">교과서는 학교에 둬요</button>' +
+      '<div class="row wrap">' + stay +
       '<button class="btn small" type="button" data-act="first-bag-week">시간표 고치기</button>' +
-      '<button class="btn small main" type="button" data-act="first-bag-ok">알겠어요</button></div>' + invite + siblingRow(S, V) + '</div>';
+      '<button class="btn small main" type="button" data-act="first-bag-ok">알겠어요</button></div>' +
+      (inviteOn(S, V, kid) ? inviteRow : (siblingOn(S, V) ? siblingRow(S, V) : '')) + '</div>';
   }
 
   var DAY_TAG = ' <span class="day-tag">이날</span>';   // 시간표와 다른 칸의 표 (색만으로 알리지 않게 글자로)

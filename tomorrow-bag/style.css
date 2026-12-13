@@ -416,7 +416,9 @@ body.reduce .mouth, body.reduce .bag-lid { animation: none !important; }
 .bag-body .sheet-head h2 { font-size: var(--t-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kid-btn[aria-pressed="true"] { background: var(--gold); color: var(--on-accent); border-color: var(--gold); }
 .bag-sheet.kid .adult-only { display: none; }
-.bs-foot { flex: none; }
+.bs-foot { flex: none; flex-wrap: wrap; gap: 6px; }   /* R-125 버튼이 셋이라 좁은 폭에서는 '오늘은 여기까지'가 아랫줄 오른쪽으로 내려간다 */
+.bs-foot .btn.small { padding: 6px 8px; }
+.bs-foot [data-act="bag-done"] { margin-left: auto; }
 .bs-carry { display: inline-flex; min-width: 0; }
 .bs-carry:empty { display: none; }
 .bs-carry .carry-btn { white-space: nowrap; }
@@ -1103,8 +1105,17 @@ body.reduce .bad { animation: none; }
 /* R-120 미리보기 위 화면 이름 띠: 지금 보는 쪽 칩이 진하게 */
 .welcome-shots .welcome-band { justify-content: center; margin-bottom: 8px; }
 .welcome-shots .welcome-tab { min-height: 44px; padding: 6px 14px; }
+/* R-124 아직 안 온 쪽 칩은 누르는 순간이 아니면 늘 흰 바탕(var(--surface)), 지금 쪽(.on) 칩만 진한 바탕(var(--ink)) */
+.welcome-shots .welcome-tab:not(:active) { background: var(--surface); color: var(--muted); border-color: var(--line); }
+.welcome-shots .welcome-tab.on, .welcome-shots .welcome-tab.on:not(:active) { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .welcome-shots .pager { flex: none; height: calc(var(--shot-h) + 8px); }
 .welcome-shots .pg { display: flex; justify-content: center; align-items: flex-start; }
+/* R-124 넘김을 겹쳐 흐려지기로: 3장을 같은 자리에 겹쳐 놓고 지금 쪽(.pg.cur, ui.js setPage·pagerHTML 이 붙임)만 보인다. 옆으로 밀려 넘어가며 앞 장·옆 장이 반씩 잘려 보이지 않는다 */
+.welcome-shots .track { transform: none !important; display: grid; }
+.welcome-shots .track { grid-template-columns: 100%; grid-template-rows: 100%; }
+.welcome-shots .pg { grid-area: 1 / 1; opacity: 0; transition: opacity var(--dur); }
+.welcome-shots .pg.cur { opacity: 1; }
+body.reduce .welcome-shots .pg { transition: none; }
 .welcome-shots .shot-box { pointer-events: none; box-shadow: 0 4px 14px var(--shadow-lift); width: min(calc(390px * var(--shot-s)), 100%); height: var(--shot-h); }
 /* R-121 미리보기 창 위·아래 잘린 끝 10% 를 흐리게: 글자 중간에서 뚝 잘려 보이지 않게 한다. 화면 맨 위·맨 아래에 닿은 쪽(ui.js aimWelcomeShots 가 edge-top·edge-bottom 을 붙임)은 흐리지 않는다. 도움말(#help-body)의 .shot-box 에는 걸리지 않는다 */
 .welcome-shots .shot-box { mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent); }
