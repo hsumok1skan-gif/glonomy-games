@@ -1909,7 +1909,11 @@
       renderAll();
       ['bag', 'sheet', 'week', 'packs', 'more'].forEach(function (n) {
         if (n === 'sheet') {
-          UI.renderBagSheet(S, V, kid, Logic.buildBag(S, kid, k));
+          var sb = Logic.buildBag(S, kid, k);
+          UI.renderBagSheet(S, V, kid, sb);
+          // R-127 가방 시트는 물건 칸('+ 물건' 칸 빼고)이 가장 많은 쪽을 찍는다: 칸이 2개뿐인 알림장 쪽처럼 격자가 텅 비어 보이지 않게
+          var best = UI.fullestBagPage();
+          if (best !== (V.pg.bag || 0)) { V.pg.bag = best; UI.renderBagSheet(S, V, kid, sb); }
           shots.push(UI.makeShot(document.querySelector('#sheet-bag .bag-sheet'), true));
           return;
         }
@@ -2099,6 +2103,7 @@
     $('pack-name').value = p ? p.name : '';
     UI.renderPackPics(V.pack.pic);
     $('pack-kind').value = p ? p.kind : 'subj';
+    $('pack-sub').checked = !!(p && p.sub === true);   // R-128 보조가방 꾸러미
     $('pack-add').value = '';
     $('pack-del').style.display = p ? '' : 'none';
     UI.clearErr('pack-name', 'pack-err');
@@ -2130,13 +2135,15 @@
     if (Logic.norm($('pack-add').value) && packAddItem() !== true) return;
     if (!V.pack.items.length) return UI.fieldErr('pack-add', 'pack-err', '늘 챙기는 물건을 하나 이상 넣어 주세요.');
     var pic = V.pack.pic || Logic.iconFor(name).id;
+    var sub = !!($('pack-sub') && $('pack-sub').checked);   // R-128 보조가방에 넣는 꾸러미
     rememberUndo();
     var p = V.pack.id ? Logic.findPack(S.packs, V.pack.id) : null;
     if (p) {
       if (p.kind !== kind) detachPack(p.id);
       if (p.name !== name) delete p.short;   // 이름을 바꾸면 기본 짧은 이름은 버리고 새 이름 앞 3글자를 쓴다 (UI.shortName)
       p.name = name; p.pic = pic; p.kind = kind; p.items = V.pack.items.slice();
-    } else S.packs.push({ id: Store.uid('p'), kind: kind, name: name, icon: '🎒', pic: pic, items: V.pack.items.slice() });
+      p.sub = sub;
+    } else S.packs.push({ id: Store.uid('p'), kind: kind, name: name, icon: '🎒', pic: pic, items: V.pack.items.slice(), sub: sub });
     save();
     UI.closeSheet('sheet-pack');
     renderAll();
@@ -2723,7 +2730,7 @@
     var T = {
       1: ['s-kor', 's-math', 's-int', 's-int', 's-pe', null],
       2: ['s-read', 's-kor', 's-math', 's-mus', 's-int', null],
-      3: ['s-kor', 's-dict', 's-int', 's-int', null, null],
+      3: ['s-kor', 's-dict', 's-int', 's-int', 's-mus', null],   // R-127 5교시 음악: 수요일 가방도 수업 쪽 칸이 8개 넘게 (미리보기 '가방 챙기기' 장이 비어 보이지 않게)
       4: ['s-math', 's-kor', 's-pe', 's-art', 's-art', null],
       5: ['s-kor', 's-safe', 's-int', 's-cre', 's-math', null]
     };
@@ -2732,6 +2739,12 @@
     var g = S.settings.guardians;
     af(1, 'a-tkd', '14:30', g[1] || ''); af(3, 'a-tkd', '14:30', g[1] || '');
     af(2, 'a-swim', '16:00', g[0] || ''); af(4, 'a-piano', '15:00', g[0] || ''); af(5, 'a-care', '13:30', '');
+    // R-129 하교 데리러 갈 사람: 요일마다 엄마·아빠 번갈아 (월·수·금 g[0], 화·목 g[1]) — 예시 가방 하교 칩이 '정하기'로 비어 보이지 않게
+    // 같은 사람의 방과후와 40분 넘게 떨어져 겹침 경고도 나오지 않는다 (하교 13:40, 태권도 14:30·피아노 15:00)
+    for (var hd = 1; hd <= 5; hd++) {
+      var hw = (hd % 2 ? g[0] : g[1]) || g[0] || '';
+      if (hw) w[hd].home = { who: hw };
+    }
     var name = S.kids.some(function (k) { return k.name === '하윤'; }) ? '예시 하윤' : '하윤';
     S.kids.push({ id: id, name: name, grade: 2, periods: 6, week: w, sample: true, avatar: 10, bagColor: '--accent' });
     S.cur = id;

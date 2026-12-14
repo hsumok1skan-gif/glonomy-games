@@ -311,6 +311,8 @@ body.reduce .band { scroll-behavior: auto; }
 .group-title.g-morning::before { content: '☀'; }
 .group-title.g-wear { border-style: dashed; }
 .group-title.g-wear::before { content: '👕'; }
+.group-title.g-sub { border-style: dashed; border-color: var(--violet); }
+.group-title.g-sub::before { content: '👜'; }
 .group-title.g-out { border-style: dashed; }
 .group-title.g-out::before { content: '↑'; }
 /* 한 쪽을 막 다 채운 순간: 띠가 통 커졌다 돌아오고 안쪽에 빛이 한 번 번진다 (R-67) */
@@ -346,6 +348,7 @@ body.reduce .group-title.just-done::after { animation: none; display: none; }
 .check[data-g=note] .it-ic { border-radius: 50%; background: var(--soft); color: var(--accent-deep); }
 .check[data-g=class] .it-ic { border-radius: 50%; background: var(--subsoft); color: var(--sub); }
 .check[data-g=after] .it-ic { border-radius: 50%; background: var(--line); color: var(--violet); }
+.check[data-g=sub] .it-ic { border-radius: 50%; background: var(--line); color: var(--violet); box-shadow: inset 0 0 0 1px var(--violet); }
 .check[data-g=daily] .it-ic { border-radius: 50%; background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 .check[data-g=morning] .it-ic { border-radius: 50%; background: var(--soft); color: var(--gold); }
 .check[data-g=wear] .it-ic { border-radius: 50%; background: var(--subsoft); color: var(--accent-deep); box-shadow: inset 0 0 0 1px var(--sub); }
@@ -1113,10 +1116,12 @@ body.reduce .bad { animation: none; }
 /* R-124 넘김을 겹쳐 흐려지기로: 3장을 같은 자리에 겹쳐 놓고 지금 쪽(.pg.cur, ui.js setPage·pagerHTML 이 붙임)만 보인다. 옆으로 밀려 넘어가며 앞 장·옆 장이 반씩 잘려 보이지 않는다 */
 .welcome-shots .track { transform: none !important; display: grid; }
 .welcome-shots .track { grid-template-columns: 100%; grid-template-rows: 100%; }
-.welcome-shots .pg { grid-area: 1 / 1; opacity: 0; transition: opacity var(--dur); }
-.welcome-shots .pg.cur { opacity: 1; }
+/* R-127 겹침 흐림 없애기: 들어오는 쪽(.cur)이 위(z-index 1)에서 바로 나타나고, 나가는 쪽은 --dur 만큼 기다렸다가(지연) 사라진다.
+   그래서 넘기는 동안 아래에는 늘 불투명한 앞 장이 깔려, 두 장이 반투명으로 겹쳐 하얗게 바래 보이지 않는다 */
+.welcome-shots .pg { grid-area: 1 / 1; opacity: 0; transition: opacity var(--dur) linear var(--dur); }
+.welcome-shots .pg.cur { z-index: 1; opacity: 1; transition-delay: 0s; }
 body.reduce .welcome-shots .pg { transition: none; }
-.welcome-shots .shot-box { pointer-events: none; box-shadow: 0 4px 14px var(--shadow-lift); width: min(calc(390px * var(--shot-s)), 100%); height: var(--shot-h); }
+.welcome-shots .shot-box { pointer-events: none; box-shadow: 0 4px 14px var(--shadow-lift); width: min(calc(390px * var(--shot-s)), 100%); height: var(--shot-h); background: var(--bg); }
 /* R-121 미리보기 창 위·아래 잘린 끝 10% 를 흐리게: 글자 중간에서 뚝 잘려 보이지 않게 한다. 화면 맨 위·맨 아래에 닿은 쪽(ui.js aimWelcomeShots 가 edge-top·edge-bottom 을 붙임)은 흐리지 않는다. 도움말(#help-body)의 .shot-box 에는 걸리지 않는다 */
 .welcome-shots .shot-box { mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent); }
 .welcome-shots .shot-box.edge-top { mask-image: linear-gradient(to bottom, #000 90%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 90%, transparent); }

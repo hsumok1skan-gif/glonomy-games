@@ -32,7 +32,8 @@ var Store = (function () {
   function copyPacks() {
     var out = [];
     DATA.SUBJECTS.forEach(function (s) { out.push({ id: s.id, kind: 'subj', name: s.name, short: s.short, icon: s.icon, pic: s.pic, c: s.c, items: s.items.slice() }); });
-    DATA.ACADEMIES.forEach(function (s) { out.push({ id: s.id, kind: 'acad', name: s.name, icon: s.icon, pic: s.pic, items: s.items.slice() }); });
+    // R-128 학원 꾸러미는 처음부터 보조가방(sub: true)에 넣는다
+    DATA.ACADEMIES.forEach(function (s) { out.push({ id: s.id, kind: 'acad', name: s.name, icon: s.icon, pic: s.pic, items: s.items.slice(), sub: true }); });
     return out;
   }
 
@@ -154,6 +155,8 @@ var Store = (function () {
       if (s && !p.c) p.c = s.c;
       if (p.short !== undefined && !(typeof p.short === 'string' && p.short.trim() && Array.from(p.short).length <= 3)) delete p.short;
       if (s && p.short === undefined && p.name === s.name) p.short = s.short;
+      // R-128 보조가방 표시(sub): boolean 이 아니면 지운다 (없으면 책가방)
+      if ('sub' in p && typeof p.sub !== 'boolean') delete p.sub;
     });
     if (d.settings.dark !== true && d.settings.dark !== false && d.settings.dark !== 'auto') d.settings.dark = 'auto';
     if (typeof d.settings.vibe !== 'boolean') d.settings.vibe = base.settings.vibe;

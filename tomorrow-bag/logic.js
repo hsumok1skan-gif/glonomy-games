@@ -343,13 +343,15 @@ var Logic = (function () {
     // icon: 처음 나온 출처의 그림 (꾸러미면 pk.icon, 알림장 📝, 요일 규칙 📅, 매일 🎒)
     // pic: 물건 이름으로 찾은 물건 그림 id (가방 시트 칸에 그린다)
     // 수량이 붙은 이름은 수량을 떼어 같은 물건과 한 칸으로 합치고, it.qty 에 가장 큰 수를 담는다 (R-80)
-    function add(name, src, group, icon) {
+    // R-128 sub: 이 출처가 보조가방 꾸러미(pk.sub === true)인지. 물건의 it.sub 는 출처가 모두 보조가방일 때만 true
+    function add(name, src, group, icon, sub) {
       var sq = splitQty(name), n = sq.base;
       if (!n) return;
       var key = norm(n).toLowerCase();
       var it = map[key];
+      if (it) it.sub = it.sub && sub === true;
       if (!it) {
-        it = { name: n, qty: sq.qty, sources: [], group: group, icon: icon || '🎒', pic: iconFor(norm(name)).id };
+        it = { name: n, qty: sq.qty, sources: [], group: group, icon: icon || '🎒', pic: iconFor(norm(name)).id, sub: sub === true };
         // R-112 부모가 고른 그림이 있으면 그 id
         var ip = state.itemPics;
         if (ip && typeof ip === 'object' && ip[key] && isIconId(ip[key])) it.pic = ip[key];
@@ -390,7 +392,7 @@ var Logic = (function () {
         if (over && (id || null) !== (pid || null)) changedP.push(i);
         var pk = id ? findPack(state.packs, id) : null;
         periods.push(pk ? pk.name : '');
-        if (pk) pk.items.forEach(function (x) { add(x, (i + 1) + '교시 ' + pk.name, 'class', pk.icon); });
+        if (pk) pk.items.forEach(function (x) { add(x, (i + 1) + '교시 ' + pk.name, 'class', pk.icon, pk.sub === true); });
       });
       day.after.slice().sort(function (a, b) { return (a.time || '').localeCompare(b.time || ''); }).forEach(function (a) {
         if (brk && !(a && a.onBreak === true)) return;   // R-98 쉬는 날에는 쉬는 날에도 가는 방과후만
@@ -401,7 +403,7 @@ var Logic = (function () {
         var who = typeof ae.who === 'string' ? ae.who : base;
         var off = !!ae.off;
         // 이날 쉬는 방과후는 물건을 넣지 않고, 쉰다고 보여 주려고 pickups 에만 남긴다
-        if (!off) pk.items.forEach(function (x) { add(x, '방과후 ' + pk.name, 'after', pk.icon); });
+        if (!off) pk.items.forEach(function (x) { add(x, '방과후 ' + pk.name, 'after', pk.icon, pk.sub === true); });
         var pu = { id: pk.id, aid: a.id, time: a.time || '', name: pk.name, icon: pk.icon, pic: pk.pic, who: who };
         if (off) pu.off = true;
         if (off || who !== base) pu.changed = true;
@@ -648,6 +650,18 @@ var Logic = (function () {
     var n = 0;
     bag.items.forEach(function (it) { if (done.indexOf(it.name) >= 0) n++; });
     return { done: n, total: bag.items.length, pct: bag.items.length ? Math.round(n * 100 / bag.items.length) : 0 };
+  }
+
+  // R-128 보조가방만 센 챙김: bag.items 가운데 it.sub 인 것 → { done, total }
+  function subProgress(state, kid, bag) {
+    var done = (kid && state.checks && state.checks[checkKey(kid.id, bag.date)]) || [];
+    var n = 0, t = 0;
+    (bag.items || []).forEach(function (it) {
+      if (!it.sub) return;
+      t++;
+      if (done.indexOf(it.name) >= 0) n++;
+    });
+    return { done: n, total: t };
   }
 
   // 아침에 넣을 물건(물병·도시락처럼 밤에는 넣지 않는 것)인지: 이름을 다듬어 소문자로 비교한다
@@ -1008,6 +1022,9 @@ var Logic = (function () {
     if (dm && dm.who) who.unshift(dm.time + ' ' + HOME_NAME + ' → ' + dm.who);
     var lines = [first];
     if (who.length) lines.push(who.join(' · '));
+    // R-128 보조가방에 넣을 물건이 있으면 '보조가방: 도복, 띠' (방과후 데리러 갈 사람이 함께 챙겨 가게)
+    var subs = bag.items.filter(function (it) { return it.sub; }).map(function (it) { return it.name; });
+    if (subs.length) lines.push('보조가방: ' + subs.join(', '));
     // 하교 때 집에 가져올 것이 있으면 한 줄 더 (R-77)
     var home = homeItems(state, kid, bag.date);
     if (home.length) lines.push('하교 때 가져올 것: ' + home.map(function (h) { return h.name; }).join(', '));
@@ -1123,7 +1140,11 @@ var Logic = (function () {
   function defaultPack(id) {
     var out = null;
     function look(list, kind) {
-      list.forEach(function (d) { if (d.id === id) out = { id: d.id, kind: kind, name: d.name, icon: d.icon, pic: d.pic, items: d.items.slice() }; });
+      list.forEach(function (d) {
+        if (d.id !== id) return;
+        out = { id: d.id, kind: kind, name: d.name, icon: d.icon, pic: d.pic, items: d.items.slice() };
+        if (kind === 'acad') out.sub = true;   // R-128 store.js copyPacks 와 같게 기본 학원은 보조가방
+      });
     }
     look(DATA.SUBJECTS, 'subj');
     look(DATA.ACADEMIES, 'acad');
@@ -1230,7 +1251,9 @@ var Logic = (function () {
       var twin = cur ? state.packs.filter(function (x) { return samePack(x, p); })[0] : null;
       if (twin) return twin.id;
       var id = cur ? newId('p') : p.id;
-      state.packs.push({ id: id, kind: p.kind, name: p.name, icon: p.icon, pic: p.pic, items: p.items.slice() });
+      var np = { id: id, kind: p.kind, name: p.name, icon: p.icon, pic: p.pic, items: p.items.slice() };
+      if (p.sub === true) np.sub = true;   // R-128
+      state.packs.push(np);
       return id;
     });
     function mapped(id) {
@@ -1979,6 +2002,13 @@ var Logic = (function () {
     var dsW = dismissal(dsS, dsK, '2026-11-04');
     eq('사람 안 정한 날 하교 (3교시 끝 11:20)', dsW ? dsW.time + '|' + dsW.who : null, '11:20|');
     eq('사람 안 정한 날 가족 글은 한 줄', shareText(dsS, dsK, buildBag(dsS, dsK, '2026-11-04')).split('\n').length, 1);
+    // R-129 예시 꼴 아이(app.js fillSample): 월~금 5교시까지 채우고 home.who 를 엄마·아빠 번갈아 → 다섯 날 모두 하교 사람이 있다
+    var spW = {};
+    for (var spD = 1; spD <= 5; spD++) spW[spD] = { p: ['kr', 'kr', 'kr', 'kr', 'kr', null], after: [], home: { who: spD % 2 ? '엄마' : '아빠' } };
+    var spK = { id: 'sp', name: '하윤', week: spW };
+    eq('예시 꼴 하교 사람 월~금', ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06'].map(function (d) {
+      var x = dismissal(dsS, spK, d); return x ? x.who : '';
+    }).join(','), '엄마,아빠,엄마,아빠,엄마');
     var dsC = JSON.parse(JSON.stringify(dsS));
     dsC.kids = [JSON.parse(JSON.stringify(dsK))];
     dsC.kids[0].week[1].after = [{ id: 'ha', packId: 'sw', time: '14:10', who: '엄마' }];
@@ -1986,6 +2016,17 @@ var Logic = (function () {
     eq('하교와 방과후 겹침', dsPc.length + '|' + (dsPc[0] ? dsPc[0].items.map(function (x) { return x.time + x.name; }).join(',') : ''), '1|13:40하교,14:10수영');
     var dsPw = pickupWeek(dsC, '2026-11-01');
     eq('이번 주 엄마 데리러 가기에 하교', (dsPw['엄마'] || []).map(function (x) { return x.date.slice(5) + ' ' + x.time + ' ' + x.name; }).join(','), '11-02 13:40 하교,11-02 14:10 수영');
+    // R-128 보조가방: 태권도(sub) 도복·띠 + 매일 물병 + 매일에도 있는 띠 → 물병·띠 책가방, 도복만 보조가방
+    var sbS = { packs: [{ id: 'tk', kind: 'acad', name: '태권도', icon: '🥋', items: ['도복', '띠'], sub: true }], daily: ['물병', '띠'],
+      notes: [], rules: [], checks: { 'sb|2026-11-02': ['도복'] }, settings: { holidays: [] } };
+    var sbK = { id: 'sb', name: '서아', week: { 1: { p: [null], after: [{ id: 'a1', packId: 'tk', time: '15:00', who: '' }] },
+      2: { p: [], after: [] }, 3: { p: [], after: [] }, 4: { p: [], after: [] }, 5: { p: [], after: [] } } };
+    var sbB = buildBag(sbS, sbK, '2026-11-02');
+    function sbOf(n) { var x = sbB.items.filter(function (it) { return it.name === n; })[0]; return x ? x.sub : null; }
+    eq('보조가방 물건 표시 (물병·도복·띠)', sbOf('물병') + '|' + sbOf('도복') + '|' + sbOf('띠'), 'false|true|false');
+    var sbP = subProgress(sbS, sbK, sbB);
+    eq('보조가방 챙김 수', sbP.done + '/' + sbP.total, '1/1');
+    eq('가족 글 보조가방 줄', shareText(sbS, sbK, sbB).split('\n').indexOf('보조가방: 도복') > 0, true);
     eq('쉬는 날 bagDate',bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings, obS, obK) + '|' + bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings), '2026-12-23|2026-12-24');
     if (typeof QR !== 'undefined') {
       // 10) QR 오류 정정: 1-M 'HELLO WORLD' 데이터 16글자의 오류 정정 10글자
@@ -2007,7 +2048,7 @@ var Logic = (function () {
   }
 
   return {
-    notesForKids: notesForKids,
+    notesForKids: notesForKids, subProgress: subProgress,
     toKey: toKey, fromKey: fromKey, addDays: addDays, dow: dow, validKey: validKey, placeOf: placeOf,
     holidayRange: holidayRange, holidayGroups: holidayGroups, spanDays: spanDays, HOLIDAY_MAX_DAYS: HOLIDAY_MAX_DAYS,
     isSchoolDay: isSchoolDay, nextSchoolDay: nextSchoolDay, prevSchoolDay: prevSchoolDay, bagDate: bagDate,

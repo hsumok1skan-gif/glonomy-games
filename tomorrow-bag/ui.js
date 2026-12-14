@@ -760,10 +760,11 @@ var UI = (function () {
   }
 
   // ---- 가방 시트: 쪽 이름 띠(알림장 · 수업 · 방과후 · 매일 · 아침), 한 쪽에 12칸(아이가 챙겨요는 9칸) ----
-  var PAGE_G = ['note', 'class', 'after', 'daily', 'wear', 'morning', 'out'];
-  var PAGE_NAME = { note: '알림장', class: '수업', after: '방과후', daily: '매일', wear: '입고 가요', morning: '아침', out: '꺼낼 것' };
+  var PAGE_G = ['note', 'class', 'after', 'sub', 'daily', 'wear', 'morning', 'out'];
+  var PAGE_NAME = { note: '알림장', class: '수업', after: '방과후', sub: '보조가방', daily: '매일', wear: '입고 가요', morning: '아침', out: '꺼낼 것' };
   // 요일마다 챙길 것은 매일 쪽 맨 앞에, 입고 갈 것(S.wear)은 '입고 가요' 쪽에, 아침에 넣을 물건(S.morning)은 맨 끝 아침 쪽에
-  function pageGroup(it) { return it.wear ? 'wear' : it.morning ? 'morning' : (it.group === 'rule' ? 'daily' : it.group); }
+  // R-128 보조가방 꾸러미에서만 온 물건(it.sub)은 '보조가방' 쪽에 (입고 갈 것은 가방에 넣지 않으니 '입고 가요' 가 먼저)
+  function pageGroup(it) { return it.wear ? 'wear' : it.sub ? 'sub' : it.morning ? 'morning' : (it.group === 'rule' ? 'daily' : it.group); }
 
   // 자주 덜 챙긴 물건(최근 30일 2번 이상)은 말없이 그 쪽 맨 앞 칸에 놓기만 한다
   // 어제 가방에만 있던 물건(out)은 맨 끝 '꺼낼 것' 쪽에
@@ -826,6 +827,17 @@ var UI = (function () {
     var all = $('bs-pages').querySelectorAll('.pg');
     for (var i = 0; i < all.length; i++) if (all[i] === pg) return setPage('bag', i);
     return -1;
+  }
+  // R-127 #bs-pages 에서 물건 칸(.check, '+ 물건' 칸 빼고)이 가장 많은 쪽 번호 (같으면 앞쪽, 쪽이 없으면 0). 처음 안내·도움말 미리보기의 가방 시트를 이 쪽으로 찍는다
+  function fullestBagPage() {
+    var root = $('bs-pages');
+    if (!root) return 0;
+    var pgs = root.querySelectorAll('.pg'), best = 0, bestN = -1;
+    for (var i = 0; i < pgs.length; i++) {
+      var n = pgs[i].querySelectorAll('.check:not(.add-cell)').length;
+      if (n > bestN) { bestN = n; best = i; }
+    }
+    return best;
   }
   function groupCounts(bag, done) {
     var cnt = {};
@@ -2578,7 +2590,7 @@ var UI = (function () {
     showTour: showTour, hideTour: hideTour, tourOpen: tourOpen, TOUR_N: TOUR_N,
     $: $, esc: esc, stripFade: stripFade, fadeIn: fadeIn, setTabBadge: setTabBadge, packPic: packPic, packPicId: packPicId, renderPackPics: renderPackPics, MINI_PICS: MINI_PICS,transit: transit, show: show, placeTabInd: placeTabInd, openSheet: openSheet, closeSheet: closeSheet, openSheets: openSheets, isOpen: isOpen,
     toast: toast, hideToast: hideToast, fieldErr: fieldErr, clearErr: clearErr, flash: flash,
-    setPage: setPage, welcomeDemo: welcomeDemo, renderKids: renderKids, renderKidAvatars: renderKidAvatars, renderKidGrades: renderKidGrades, renderKidBagColors: renderKidBagColors, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, showBagAdd: showBagAdd, pageOfCell: pageOfCell, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
+    setPage: setPage, welcomeDemo: welcomeDemo, renderKids: renderKids, renderKidAvatars: renderKidAvatars, renderKidGrades: renderKidGrades, renderKidBagColors: renderKidBagColors, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, showBagAdd: showBagAdd, pageOfCell: pageOfCell, fullestBagPage: fullestBagPage, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
     fly: fly, stamp: stamp, showBubble: showBubble, showPlaceEdit: showPlaceEdit, showPicEdit: showPicEdit, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, stickSticker: stickSticker, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
     renderWeek: renderWeek, renderDay: renderDay, renderEdit: renderEdit, setEditOff: setEditOff, renderCellSheet: renderCellSheet, renderCopyRow: renderCopyRow, renderKidAfter: renderKidAfter, renderKidNote: renderKidNote, renderTplPreview: renderTplPreview, renderTplPick: renderTplPick, tplPreviewWeek: tplPreviewWeek, shortName: shortName,
     renderPacks: renderPacks, renderPackItems: renderPackItems, renderDaily: renderDaily, renderNoteItems: renderNoteItems, renderSupplies: renderSupplies,
