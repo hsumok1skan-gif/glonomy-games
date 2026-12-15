@@ -260,6 +260,10 @@ body.reduce .strip button.ls { transition: none; }
 .buy-line-row { flex: none; display: flex; margin: 0 0 6px; }
 .buy-line { min-height: 44px; }
 .up-buy-now { margin-top: 10px; }
+/* R-131 알림장에 자주 와요 → 요일 규칙 제안 */
+.rule-sug { margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.rule-sug-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.rule-sug-row .tx { flex: 1; min-width: 0; }
 .bag-btns { flex: none; display: flex; gap: 8px; }
 .bag-btns .big { flex: 1; }
 
@@ -1095,8 +1099,14 @@ body.reduce .bad { animation: none; }
 .warn-bar.on { display: block; }
 
 .welcome-art { width: 110px; height: 110px; display: block; margin: 4px auto; flex: none; }
-#welcome-demo { width: 132px; height: 132px; }
+#welcome-demo { width: 72px; height: 72px; margin: 0; }
 #welcome-demo .bag-art { width: 100%; height: 100%; display: block; }
+/* R-132 처음 안내 눌러 보기: 가방 그림 + 물건 칸 3개를 한 줄에 (칸을 누르면 옆 가방에 쏙) */
+.welcome-try-row { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+#welcome-try { display: grid; grid-template-columns: repeat(3, minmax(0, 64px)); gap: 6px; }
+#welcome-try .try-cell { min-height: 44px; height: 64px; padding: 4px 2px; }
+#welcome-try .try-cell .it-ic { width: 26px; }
+#welcome-try .try-cell .box { width: 20px; height: 20px; top: 2px; right: 2px; font-size: var(--t-1); }
 #ov-welcome h1 { font-size: var(--t-6); text-align: center; word-break: keep-all; overflow-wrap: break-word; text-wrap: balance; }
 #ov-welcome .muted { font-size: var(--t-3); color: var(--ink); }
 /* 처음 안내 뒤 바탕: 빈 회색 카드가 비치지 않게 바탕색으로 덮는다 */
@@ -1111,24 +1121,24 @@ body.reduce .bad { animation: none; }
 /* R-124 아직 안 온 쪽 칩은 누르는 순간이 아니면 늘 흰 바탕(var(--surface)), 지금 쪽(.on) 칩만 진한 바탕(var(--ink)) */
 .welcome-shots .welcome-tab:not(:active) { background: var(--surface); color: var(--muted); border-color: var(--line); }
 .welcome-shots .welcome-tab.on, .welcome-shots .welcome-tab.on:not(:active) { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.welcome-shots .pager { flex: none; height: calc(var(--shot-h) + 8px); }
-.welcome-shots .pg { display: flex; justify-content: center; align-items: flex-start; }
+/* R-130 처음 안내 쪽 넘기기 규칙은 #welcome-shots 바로 아래 pager 에만 건다(자식 결합자 >).
+   찍은 그림(.shot) 안에 들어 있는 가방 시트의 쪽 넘기기(.pager .track .pg)에는 걸리지 않아, 그 그림은 실제 화면처럼 지금 쪽(띠 .group-title.on 의 쪽)만 보인다 */
+#welcome-shots > .pager { flex: none; height: calc(var(--shot-h) + 8px); }
+#welcome-shots > .pager > .track > .pg { display: flex; justify-content: center; align-items: flex-start; }
 /* R-124 넘김을 겹쳐 흐려지기로: 3장을 같은 자리에 겹쳐 놓고 지금 쪽(.pg.cur, ui.js setPage·pagerHTML 이 붙임)만 보인다. 옆으로 밀려 넘어가며 앞 장·옆 장이 반씩 잘려 보이지 않는다 */
-.welcome-shots .track { transform: none !important; display: grid; }
-.welcome-shots .track { grid-template-columns: 100%; grid-template-rows: 100%; }
+#welcome-shots > .pager > .track { transform: none !important; display: grid; }
+#welcome-shots > .pager > .track { grid-template-columns: 100%; grid-template-rows: 100%; }
 /* R-127 겹침 흐림 없애기: 들어오는 쪽(.cur)이 위(z-index 1)에서 바로 나타나고, 나가는 쪽은 --dur 만큼 기다렸다가(지연) 사라진다.
    그래서 넘기는 동안 아래에는 늘 불투명한 앞 장이 깔려, 두 장이 반투명으로 겹쳐 하얗게 바래 보이지 않는다 */
-.welcome-shots .pg { grid-area: 1 / 1; opacity: 0; transition: opacity var(--dur) linear var(--dur); }
-.welcome-shots .pg.cur { z-index: 1; opacity: 1; transition-delay: 0s; }
-body.reduce .welcome-shots .pg { transition: none; }
+#welcome-shots > .pager > .track > .pg { grid-area: 1 / 1; opacity: 0; transition: opacity var(--dur) linear var(--dur); }
+#welcome-shots > .pager > .track > .pg.cur { z-index: 1; opacity: 1; transition-delay: 0s; }
+body.reduce #welcome-shots > .pager > .track > .pg { transition: none; }
 .welcome-shots .shot-box { pointer-events: none; box-shadow: 0 4px 14px var(--shadow-lift); width: min(calc(390px * var(--shot-s)), 100%); height: var(--shot-h); background: var(--bg); }
 /* R-121 미리보기 창 위·아래 잘린 끝 10% 를 흐리게: 글자 중간에서 뚝 잘려 보이지 않게 한다. 화면 맨 위·맨 아래에 닿은 쪽(ui.js aimWelcomeShots 가 edge-top·edge-bottom 을 붙임)은 흐리지 않는다. 도움말(#help-body)의 .shot-box 에는 걸리지 않는다 */
 .welcome-shots .shot-box { mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent); }
 .welcome-shots .shot-box.edge-top { mask-image: linear-gradient(to bottom, #000 90%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 90%, transparent); }
 .welcome-shots .shot-box.edge-bottom { mask-image: linear-gradient(to bottom, transparent, #000 10%); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10%); }
 .welcome-shots .shot-box.edge-top.edge-bottom { mask-image: none; -webkit-mask-image: none; }
-/* 미리보기가 있으면 위 가방 그림은 숨긴다: 미리보기 첫 장(가방 그림)과 겹치지 않고, 그 자리를 미리보기 창에 준다 (app.js openWelcome 은 이때 welcomeDemo 를 돌리지 않는다) */
-#ov-welcome .sheet:has(.welcome-shots:not([hidden])) #welcome-demo { display: none; }
 /* 휴대폰 세로 화면: 처음 안내 카드를 화면 높이만큼 세우고 내용을 세로 전체에 펴서, 카드 위아래에 빈 종이색이 남지 않게 한다 (남는 높이는 fitWelcomeShots 가 미리보기 창에 먼저 준다) */
 @media (max-width: 560px) {
   #ov-welcome.dim.center .sheet { min-height: calc(100vh - 32px); min-height: calc(100dvh - 32px); justify-content: space-between; }   /* space-between: 아주 낮은 화면에서 넘쳐도 위쪽이 잘리지 않고 스크롤로 닿는다 */
@@ -1173,7 +1183,9 @@ body.reduce .confetti { display: none; }
 /* 키가 작은 화면(가로로 든 휴대폰 등)에서는 가방 그림을 줄인다 */
 @media (max-height: 640px) {
   .bag-stage { min-height: 80px; }
-  .welcome-art, #welcome-demo { width: 84px; height: 84px; }
+  .welcome-art { width: 84px; height: 84px; }
+  #welcome-demo { width: 60px; height: 60px; }
+  #welcome-try .try-cell { height: 56px; }
   .pick-area { height: 40dvh; }
   .help-sheet { --shot-s: 0.26; }
   .cal-d { max-height: 38px; }

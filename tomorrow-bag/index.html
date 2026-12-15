@@ -643,10 +643,13 @@
 <!-- 처음 안내 -->
 <div id="ov-welcome" class="dim center" aria-hidden="true">
   <div class="sheet" role="dialog" aria-label="처음 안내">
-    <!-- 미리보기: 물건이 하나씩 들어가 가방이 차는 그림 (UI.welcomeDemo 가 그린다) -->
-    <div id="welcome-demo" class="welcome-art" aria-hidden="true"></div>
     <h1 class="welcome-title">내일 가방</h1>
     <p class="muted" style="text-align:center">시간표가 내일 가방을 챙겨 줘요.</p>
+    <!-- R-132 직접 눌러 보기: 물건 칸 3개(UI.renderWelcomeTry 가 그린다)를 누르면 옆 가방 그림(#welcome-demo)에 쏙 들어가고, 셋 다 넣으면 덮개가 닫힌다. 저장하지 않는다 -->
+    <div class="welcome-try-row">
+      <div id="welcome-demo" class="welcome-art" aria-hidden="true"></div>
+      <div id="welcome-try" role="group" aria-label="눌러 보기"></div>
+    </div>
     <!-- 실제 화면 미리보기: 예시로 찍은 가방 · 가방 시트 · 시간표 3장 (UI.renderWelcomeShots 가 그린다, 옆으로 밀거나 점을 누른다) -->
     <div id="welcome-shots" class="welcome-shots" role="group" aria-label="화면 미리보기" hidden></div>
     <button class="btn main wide" type="button" data-act="welcome-start" style="margin-top:12px">시작하기</button>

@@ -2027,6 +2027,27 @@ var Logic = (function () {
     var sbP = subProgress(sbS, sbK, sbB);
     eq('보조가방 챙김 수', sbP.done + '/' + sbP.total, '1/1');
     eq('가족 글 보조가방 줄', shareText(sbS, sbK, sbB).split('\n').indexOf('보조가방: 도복') > 0, true);
+    // R-131 요일 규칙 제안: 목요일(11-05·12·19·26) 알림장 '영어 단어장'(한 번은 '영어 단어장 2권') 4번, 화요일 '리코더' 3번(그중 하나는 30일 전이라 빠져 2번),
+    // 금요일 '줄넘기' 3번이지만 이미 금요일 규칙 → 제안은 목 영어 단어장 4 하나
+    var rsS = { rules: [{ id: 'r1', dow: 5, item: ' 줄넘기 ', on: true }], notes: [
+      { kid: 'rs', date: '2026-11-05', items: ['영어 단어장'] }, { kid: 'rs', date: '2026-11-12', items: ['영어 단어장 2권', '영어 단어장'] },
+      { kid: 'rs', date: '2026-11-19', items: ['영어  단어장'] }, { kid: 'rs', date: '2026-11-26', items: ['영어 단어장'] },
+      { kid: 'rs', date: '2026-10-27', items: ['리코더'] }, { kid: 'rs', date: '2026-11-10', items: ['리코더'] }, { kid: 'rs', date: '2026-11-17', items: ['리코더'] },
+      { kid: 'rs', date: '2026-11-06', items: ['줄넘기'] }, { kid: 'rs', date: '2026-11-13', items: ['줄넘기'] }, { kid: 'rs', date: '2026-11-20', items: ['줄넘기'] },
+      { kid: 'zz', date: '2026-11-03', items: ['리코더'] }] };
+    var rsK = { id: 'rs', name: '하린' };
+    eq('요일 규칙 제안', ruleSuggest(rsS, rsK, '2026-11-27').map(function (s) { return s.dow + s.item + s.n; }).join(','), '4영어 단어장4');
+    rsK.rules = [{ id: 'r2', dow: 4, item: '영어 단어장', on: false }];
+    eq('요일 규칙 제안 (아이 규칙에 있음 → 줄넘기)', ruleSuggest(rsS, rsK, '2026-11-27').map(function (s) { return s.dow + s.item + s.n; }).join(','), '5줄넘기3');
+    var rs3 = { rules: [], notes: [{ kid: 'r3', date: '2026-11-12', items: ['영어 단어장'] }, { kid: 'r3', date: '2026-11-19', items: ['영어 단어장'] },
+      { kid: 'r3', date: '2026-11-26', items: ['영어 단어장'] }] };
+    var rs3K = { id: 'r3', name: '도윤' };
+    var rs3A = ruleSuggest(rs3, rs3K, '2026-11-30');
+    eq('목요일 3주 연속 영어 단어장 → 제안 1개', rs3A.length + '|' + (rs3A[0] ? rs3A[0].dow + rs3A[0].item + rs3A[0].n : ''), '1|4영어 단어장3');
+    rs3.rules = [{ id: 'r9', dow: 4, item: '영어 단어장', on: true }];
+    eq('이미 목요일 규칙이면 제안 0개', ruleSuggest(rs3, rs3K, '2026-11-30').length, 0);
+    rs3.rules = []; rs3.ruleNo = ['4|영어 단어장'];
+    eq('괜찮아요 한 제안은 0개', ruleSuggest(rs3, rs3K, '2026-11-30').length, 0);
     eq('쉬는 날 bagDate',bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings, obS, obK) + '|' + bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings), '2026-12-23|2026-12-24');
     if (typeof QR !== 'undefined') {
       // 10) QR 오류 정정: 1-M 'HELLO WORLD' 데이터 16글자의 오류 정정 10글자
@@ -2047,7 +2068,45 @@ var Logic = (function () {
       .map(function (id) { return { id: uid(), kid: id, date: date, title: title || '', items: (items || []).slice() }; });
   }
 
+  // R-131 되풀이되는 알림장 → 요일 규칙 제안: todayKey 앞 28일(todayKey 빼고) 그 아이 알림장에서
+  // 같은 요일(월~금)에 같은 물건(splitQty base, norm·소문자)이 다른 날 3번 이상 나오고 아직 그 요일 규칙이 아닌 것
+  // → [{dow, item, n}] (n 많은 순, 같으면 요일·이름 순, 최대 3개). 규칙은 buildBag 처럼 kid.rules 가 있으면 그것, 없으면 state.rules
+  function ruleSuggest(state, kid, todayKey) {
+    if (!state || !kid || !validKey(todayKey)) return [];
+    var from = addDays(todayKey, -28);
+    var rules = Array.isArray(kid.rules) ? kid.rules : (state.rules || []);
+    var have = {};
+    rules.forEach(function (r) { if (r && r.dow >= 1 && r.dow <= 5) have[r.dow + '|' + norm(r.item).toLowerCase()] = 1; });
+    // '괜찮아요' 한 제안(state.ruleNo, '요일|norm·소문자 이름')은 다시 권하지 않는다
+    (Array.isArray(state.ruleNo) ? state.ruleNo : []).forEach(function (x) {
+      if (typeof x !== 'string') return;
+      var i = x.indexOf('|');
+      if (i > 0) have[x.slice(0, i) + '|' + norm(x.slice(i + 1)).toLowerCase()] = 1;
+    });
+    var cnt = {}, order = [];
+    (state.notes || []).forEach(function (n) {
+      if (!n || n.kid !== kid.id || typeof n.date !== 'string' || !validKey(n.date)) return;
+      if (n.date < from || n.date >= todayKey) return;
+      var w = dow(n.date);
+      if (w < 1 || w > 5) return;
+      (n.items || []).forEach(function (x) {
+        var base = splitQty(x).base, low = norm(base).toLowerCase();
+        if (!low) return;
+        var key = w + '|' + low;
+        if (have[key]) return;
+        var c = cnt[key];
+        if (!c) { c = cnt[key] = { dow: w, item: norm(base), days: {} }; order.push(c); }
+        c.days[n.date] = 1;   // 같은 날 여러 번 적혀도 한 번
+      });
+    });
+    return order.map(function (c) { return { dow: c.dow, item: c.item, n: Object.keys(c.days).length }; })
+      .filter(function (s) { return s.n >= 3; })
+      .sort(function (a, b) { return b.n - a.n || a.dow - b.dow || a.item.localeCompare(b.item); })
+      .slice(0, 3);
+  }
+
   return {
+    ruleSuggest: ruleSuggest,
     notesForKids: notesForKids, subProgress: subProgress,
     toKey: toKey, fromKey: fromKey, addDays: addDays, dow: dow, validKey: validKey, placeOf: placeOf,
     holidayRange: holidayRange, holidayGroups: holidayGroups, spanDays: spanDays, HOLIDAY_MAX_DAYS: HOLIDAY_MAX_DAYS,

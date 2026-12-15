@@ -18,6 +18,7 @@
     firstBag: false,                                       // 기본 시간표로 아이를 막 넣었다 → 가방 화면에 처음 가방 카드
     invite: null,                                          // R-96 처음 넣은 내 아이 id → 처음 가방 카드·처음 설정 카드 맨 아래에 '다른 보호자 폰에도 넣기'
     tour: null,                                            // 첫 둘러보기 걸음 (0~3, 안 하는 중이면 null)
+    welcomeTry: [],                                        // R-132 처음 안내 눌러 보기에서 가방에 넣은 그림 id (저장하지 않음)
     dscope: null                                           // 매일 · 요일 시트에서 고르는 목록: null 모든 아이 공용, 아이 id 면 그 아이 목록
   };
   var undoSnap = null;
@@ -1934,13 +1935,15 @@
   var WELCOME_MS = 3000, welcomeTimer = null;
   function openWelcome() {
     var shots = captureShots();
+    // R-132 눌러 보기: 가방 그림 타이머는 돌리지 않고(멈추고 비움) 빈 가방 + 물건 칸 3개를 그린다. 미리보기 창 높이를 맞추기 전에 그린다
+    UI.welcomeDemo(false);
+    V.welcomeTry = [];
+    UI.renderWelcomeTry(V.welcomeTry);
     // captureShots 차례: 가방 · 가방 시트 · 시간표 · 꾸러미 ·더보기 → 앞 3장
     // 쪽마다 볼 곳: 가방 그림 · 가방 시트 칸 · 시간표 (UI.renderWelcomeShots 가 그 부분을 창 가운데 둔다)
     var n = UI.renderWelcomeShots(shots.slice(0, 3), ['.bag-stage', '#bs-pages, .grid', '.week']);
     V.pg.welcome = 0;
     UI.openSheet('ov-welcome');
-    // 미리보기가 있으면 #welcome-demo 는 CSS 로 숨으므로 가방 그림 타이머를 돌리지 않는다(멈추고 비운다). 미리보기가 없을 때만 돌린다
-    if (n > 0) UI.welcomeDemo(false); else UI.welcomeDemo(true);
     UI.fitWelcomeShots();
     clearTimeout(welcomeTimer);
     welcomeTimer = null;
@@ -1957,6 +1960,25 @@
     welcomeTimer = setTimeout(welcomeTick, WELCOME_MS);
   }
   function stopWelcome() { clearTimeout(welcomeTimer); welcomeTimer = null; }
+  // R-132 처음 안내 눌러 보기: S·localStorage 는 건드리지 않고 V.welcomeTry 만 바꾼다.
+  // 누르면 칸에 ✓ 도장·쏙 소리·진동, 그림이 옆 가방으로 날아가 들어가고(setBagItems), 셋 다 넣으면 덮개가 닫히며(setArt s4) 색종이
+  function welcomeTry(b) {
+    var id = b.getAttribute('data-pic');
+    if (!id || UI.TRY_PICS.indexOf(id) < 0) return;
+    var sel = V.welcomeTry = (V.welcomeTry || []).filter(function (x) { return UI.TRY_PICS.indexOf(x) >= 0; });
+    var i = sel.indexOf(id), on = i < 0;
+    if (on) sel.push(id); else sel.splice(i, 1);
+    b.classList.toggle('done', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    var demo = $('welcome-demo'), art = demo && demo.querySelector('.bag-art');
+    if (!art) { UI.renderWelcomeTry(sel); art = demo && demo.querySelector('.bag-art'); }
+    if (on) { UI.stamp(b); UI.fly(b, false, demo); SFX.in(); haptic(10); } else { SFX.out(); haptic(6); }
+    if (!art) return;
+    var pr = UI.tryProgress(sel);
+    UI.setBagItems(art, sel);
+    UI.setArt(art, pr);   // 셋 다 넣으면 s4(덮개 닫힘)
+    if (on && pr.done >= pr.total) { SFX.done(); UI.confetti('ov-welcome'); }
+  }
   function openHelp() {
     V.help = { i: 0, shots: captureShots() };
     UI.renderHelpPage(0, V.help.shots, V);
@@ -2236,6 +2258,42 @@
     save();
     renderAll();
     UI.toast(dWho() + (every === 2 ? '2주마다 ' : '') + DATA.DOW[dow] + '요일' + (every === 2 ? '에 ' : '마다 ') + t + '을(를) 챙겨요', true);
+  }
+
+  // R-131 며칠 뒤 준비물 시트의 '알림장에 자주 와요' → 매주 넣기: 지금 아이에 따로 둔 요일 목록이 있으면 거기, 없으면 공용 S.rules 에
+  // (가방 목록 buildBag 이 보는 곳과 같다)
+  //  dList 는 V.dscope 로 아이를 고르므로, 지금 아이가 따로 둔 목록이 있을 때만 그 아이로 잠깐 두고 부른 뒤 되돌린다
+  function ruleSuggestAdd(dow, name) {
+    var kid = curKid();
+    var t = Logic.norm(name);
+    if (!kid || !(dow >= 1 && dow <= 5) || !t || t.length > 40) return;
+    var own = Array.isArray(kid.rules), keep = V.dscope;
+    V.dscope = own ? kid.id : null;
+    var cur = dList('rules', false);
+    var dup = cur.some(function (r) { return r.dow === dow && Logic.norm(r.item).toLowerCase() === t.toLowerCase(); });
+    if (dup) { V.dscope = keep; UI.toast(DATA.DOW[dow] + '요일에 이미 있어요'); return renderAll(); }
+    if (cur.length >= 20) { V.dscope = keep; return UI.toast('요일마다 챙길 것은 20개까지 넣을 수 있어요'); }
+    rememberUndo();
+    dList('rules', true).push({ id: Store.uid('r'), dow: dow, item: t, on: true });
+    V.dscope = keep;
+    save();
+    renderAll();
+    UI.toast((own ? Logic.nameI(kid.name) + ' ' : '') + '매주 ' + DATA.DOW[dow] + '요일마다 ' + t + '을(를) 챙겨요', true);
+  }
+  // '괜찮아요': S.ruleNo 에 '요일|norm·소문자 이름' 을 넣어 다시 권하지 않는다 (되돌리기 가능)
+  function ruleSuggestNo(dow, name) {
+    var t = Logic.norm(name).toLowerCase();
+    if (!(dow >= 1 && dow <= 5) || !t) return;
+    var key = dow + '|' + t;
+    if (!Array.isArray(S.ruleNo)) S.ruleNo = [];
+    if (S.ruleNo.indexOf(key) < 0) {
+      rememberUndo();
+      S.ruleNo.push(key);
+      if (S.ruleNo.length > 100) S.ruleNo = S.ruleNo.slice(-100);
+      save();
+    }
+    renderAll();
+    UI.toast('다시 권하지 않을게요', true);
   }
 
   // ---- 설정 ----
@@ -2982,6 +3040,8 @@
     'home-who': homeWhoOpen,
     'home-who-set': homeWhoSet,
     'weekbag-day': weekBagDay,
+    'rule-suggest-add': function (b) { ruleSuggestAdd(+b.getAttribute('data-dow'), b.getAttribute('data-item')); },
+    'rule-suggest-no': function (b) { ruleSuggestNo(+b.getAttribute('data-dow'), b.getAttribute('data-item')); },
     'buy-toggle': function (b) { buyToggle(b.getAttribute('data-name')); },
     'pre-check': function (b) { preCheck(b.getAttribute('data-date'), b.getAttribute('data-name')); },
     'buy-mark': function (b) { buyMark(b.getAttribute('data-name')); },
@@ -3195,6 +3255,7 @@
       if (S.settings.tourSeen === false) { V.tour = 0; if (!tourSync(UI.showTour(0))) endTour(); else setTimeout(placeTour, 300); }
     },
     'welcome-join': openJoin,
+    'welcome-try': welcomeTry,
     'join-go': joinGo,
     'tour-next': tourNext,
     'tour-skip': function () { endTour(); }
@@ -3207,7 +3268,7 @@
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
     'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-term': 'termNew', 'week-term': 'kid', 'week-term-del': 'kid', 'form-after': 'after', 'form-event': 'kid',
-    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'bag-handoff': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-who-set': 'homeWho',
+    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'bag-handoff': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-who-set': 'homeWho', 'rule-suggest-add': 'kid', 'rule-suggest-no': 'kid',
     'teach-add': 'teach', 'teach-item-del': 'teach', 'form-teacher': 'teach', 'teach-share': 'teach', 'teach-copy': 'teach', 'teach-edit': 'teach', 'family-share': 'family', 'family-copy': 'family',
     'times-default': 'times', 'form-times': 'times', 'help-step': 'help', 'kid-after-pack': 'kidAfter', 'kid-after-day': 'kidAfter', 'kid-after-who': 'kidAfter',
     'kid-next': 'kidAfter', 'kid-back': 'kidAfter', 'kid-skip': 'kidAfter', 'kid-after-add': 'kidAfter', 'kid-after-remove': 'kidAfter',

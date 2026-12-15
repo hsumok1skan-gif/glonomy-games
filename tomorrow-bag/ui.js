@@ -247,7 +247,8 @@ var UI = (function () {
       if (c) c.textContent = (n + 1) + ' / ' + (max + 1);
     }
     // 이 pager 의 지금 쪽에만 'cur' 를 붙이고 나머지에서는 뗀다 (R-124)
-    var pgs = pager.querySelectorAll('.pg');
+    // R-130 바로 아래 쪽(.track > .pg)만 센다: 처음 안내는 찍은 그림 안에 가방 시트의 .pg 가 들어 있어, 자손으로 세면 쪽 번호가 밀린다
+    var pgs = pager.firstChild ? pager.firstChild.children : [];
     for (var p = 0; p < pgs.length; p++) pgs[p].classList.toggle('cur', p === n);
     var pg = pgs[n];
     var g = pg && pg.getAttribute('data-g');
@@ -418,6 +419,29 @@ var UI = (function () {
       demoTimer = setTimeout(tick, DEMO_MS);
     }
     demoTimer = setTimeout(tick, DEMO_MS);
+  }
+  // R-132 처음 안내에서 직접 눌러 보기: 물건 칸 3개 + 옆 가방 그림(#welcome-demo). sel 은 누른 그림 id (app.js V.welcomeTry)
+  var TRY_PICS = ['notice', 'gym', 'bottle'];
+  function tryProgress(sel) {
+    var n = TRY_PICS.length, d = Math.min((sel || []).length, n);
+    return { done: d, total: n, pct: Math.round(d * 100 / n) };
+  }
+  function renderWelcomeTry(sel) {
+    sel = sel || [];
+    var box = $('welcome-try');
+    if (!box) return 0;
+    var n = 0;
+    box.innerHTML = TRY_PICS.map(function (id) {
+      var ic = iconById(id);
+      if (!ic) return '';
+      n++;
+      var on = sel.indexOf(id) >= 0;
+      return '<button class="check try-cell' + (on ? ' done' : '') + '" type="button" data-act="welcome-try" data-pic="' + id + '" aria-pressed="' + on + '" aria-label="' + esc(ic.name) + '">' +
+        '<span class="it-ic" aria-hidden="true">' + svgPic(ic) + '</span><span class="nm">' + esc(ic.name) + '</span><span class="box" aria-hidden="true">✓</span></button>';
+    }).join('');
+    var demo = $('welcome-demo');
+    if (demo) demo.innerHTML = bagArt(tryProgress(sel), sel);
+    return n;
   }
   // morning: 밤 물건을 다 챙기고 남은 아침 물건 수 (morningLeft 의 길이)
   function countText(pr, morning) {
@@ -1098,9 +1122,10 @@ var UI = (function () {
   }
 
   // 칸을 누르면 물건이 통 튀어 가방 입구로 쏙 (0.3초, 아이가 챙겨요는 조금 더 크게 돌며)
-  function fly(btn, kidMode) {
+  // to: 날아갈 곳 (없으면 가방 시트의 #bag-mouth. R-132 처음 안내 눌러 보기는 #welcome-demo)
+  function fly(btn, kidMode, to) {
     if (!btn || document.body.classList.contains('reduce')) return;
-    var src = btn.querySelector('.it-ic'), mouth = $('bag-mouth');
+    var src = btn.querySelector('.it-ic'), mouth = to || $('bag-mouth');
     if (!src || !mouth) return;
     var a = src.getBoundingClientRect(), m = mouth.getBoundingClientRect();
     if (!a.width || !m.width) return;
@@ -1562,6 +1587,19 @@ var UI = (function () {
         S.buy.map(function (it) {
           return '<button class="chip on" type="button" data-act="buy-toggle" data-name="' + esc(it) + '" aria-pressed="true" aria-label="' + esc(it) + ' 살 것에서 빼기">🛒 ' + esc(it) + '</button>';
         }).join('') + '</div></div>';
+    }
+    // R-131 되풀이되는 알림장 → 요일 규칙 제안: 지난 4주 같은 요일에 3번 넘게 온 물건을 '매주 넣기' 버튼으로 (맨 위)
+    var sug = Logic.ruleSuggest(S, kid, todayKey);
+    if (sug.length) {
+      h = '<div class="rule-sug" id="rule-suggest" role="group" aria-label="요일마다 챙길 것으로 넣기"><b class="tiny">알림장에 자주 와요</b>' +
+        sug.map(function (s) {
+          var d = DATA.DOW[s.dow];
+          return '<div class="rule-sug-row"><span class="tx">📅 매주 <b>' + d + '요일</b> ' + esc(s.item) + ' <span class="tiny">· 4주에 ' + s.n + '번</span></span>' +
+            '<button class="btn small" type="button" data-act="rule-suggest-add" data-dow="' + s.dow + '" data-item="' + esc(s.item) + '" aria-label="' +
+            '매주 ' + d + '요일 ' + esc(s.item) + ' 챙기기로 넣기">매주 넣기</button>' +
+            '<button class="btn small subtle" type="button" data-act="rule-suggest-no" data-dow="' + s.dow + '" data-item="' + esc(s.item) + '" aria-label="' +
+            '매주 ' + d + '요일 ' + esc(s.item) + ' 다시 권하지 않기">괜찮아요</button></div>';
+        }).join('') + '<p class="tiny">넣으면 알림장에 안 적어도 그 요일 가방에 들어가요</p></div>' + h;
     }
     $('up-list').innerHTML = h;
     var n = (S.buy || []).length;
@@ -2590,7 +2628,7 @@ var UI = (function () {
     showTour: showTour, hideTour: hideTour, tourOpen: tourOpen, TOUR_N: TOUR_N,
     $: $, esc: esc, stripFade: stripFade, fadeIn: fadeIn, setTabBadge: setTabBadge, packPic: packPic, packPicId: packPicId, renderPackPics: renderPackPics, MINI_PICS: MINI_PICS,transit: transit, show: show, placeTabInd: placeTabInd, openSheet: openSheet, closeSheet: closeSheet, openSheets: openSheets, isOpen: isOpen,
     toast: toast, hideToast: hideToast, fieldErr: fieldErr, clearErr: clearErr, flash: flash,
-    setPage: setPage, welcomeDemo: welcomeDemo, renderKids: renderKids, renderKidAvatars: renderKidAvatars, renderKidGrades: renderKidGrades, renderKidBagColors: renderKidBagColors, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, showBagAdd: showBagAdd, pageOfCell: pageOfCell, fullestBagPage: fullestBagPage, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
+    setPage: setPage, welcomeDemo: welcomeDemo, renderWelcomeTry: renderWelcomeTry, tryProgress: tryProgress, TRY_PICS: TRY_PICS, setArt: setArt, setBagItems: setBagItems,renderKids: renderKids, renderKidAvatars: renderKidAvatars, renderKidGrades: renderKidGrades, renderKidBagColors: renderKidBagColors, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, showBagAdd: showBagAdd, pageOfCell: pageOfCell, fullestBagPage: fullestBagPage, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
     fly: fly, stamp: stamp, showBubble: showBubble, showPlaceEdit: showPlaceEdit, showPicEdit: showPicEdit, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, stickSticker: stickSticker, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
     renderWeek: renderWeek, renderDay: renderDay, renderEdit: renderEdit, setEditOff: setEditOff, renderCellSheet: renderCellSheet, renderCopyRow: renderCopyRow, renderKidAfter: renderKidAfter, renderKidNote: renderKidNote, renderTplPreview: renderTplPreview, renderTplPick: renderTplPick, tplPreviewWeek: tplPreviewWeek, shortName: shortName,
     renderPacks: renderPacks, renderPackItems: renderPackItems, renderDaily: renderDaily, renderNoteItems: renderNoteItems, renderSupplies: renderSupplies,

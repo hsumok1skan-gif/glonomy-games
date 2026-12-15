@@ -52,6 +52,7 @@ var Store = (function () {
       itemPics: {},                                          // R-112 물건마다 부모가 고른 칸 그림 { 'norm·소문자 이름': DATA.ICONS id }
       rules: DATA.RULES.map(function (r) { var o = { id: r.id, dow: r.dow, item: r.item, on: true }; if (r.kind) o.kind = r.kind; return o; }),
       notes: [],
+      ruleNo: [],                                            // R-131 '알림장에 자주 와요' 에서 '괜찮아요' 한 것 ['요일|norm·소문자 이름'] (다시 권하지 않는다)
       checks: {},
       skips: {},
       outs: {},                                              // 어제 가방에서 꺼냈다고 표시한 물건 (챙김 수·기록에는 넣지 않는다)
@@ -127,6 +128,9 @@ var Store = (function () {
     d.stay = d.stay.filter(function (x) { return typeof x === 'string' && x.trim(); });
     if (!Array.isArray(d.buy)) d.buy = [];
     d.buy = d.buy.filter(function (x) { return typeof x === 'string' && x.trim(); });
+    // R-131 다시 권하지 않을 요일 규칙 제안: 배열이 아니면 [], '1~5|이름' 꼴 글만 남긴다
+    if (!Array.isArray(d.ruleNo)) d.ruleNo = [];
+    d.ruleNo = d.ruleNo.filter(function (x) { return typeof x === 'string' && /^[1-5]\|\S/.test(x); });
     // R-95 놓는 곳: 객체가 아니면 {}. 키는 norm·소문자 이름, 값은 norm 한 글(20자 넘으면 자른다). 빈 글·글 아닌 값은 버린다
     var pl = d.places, pOut = {};
     if (pl && typeof pl === 'object' && !Array.isArray(pl)) {
