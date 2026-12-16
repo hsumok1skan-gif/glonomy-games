@@ -1060,6 +1060,32 @@
     var pr = Logic.progress(S, kid, bag);
     if ((pr.total && pr.done === pr.total) || Logic.nightDone(S, kid, bag)) completeBag(kid, k);
   }
+  // R-134 기한 알림장 물건의 '냈어요': S.delivered['아이|알림장 id'] 에 이름을 넣어 기한까지 남은 날 가방에서도 뺀다 (되돌리기 있음)
+  function noteDelivered(name, ids) {
+    var kid = curKid();
+    if (!kid || !name) return;
+    var key = Logic.norm(name).toLowerCase();
+    var ns = S.notes.filter(function (n) { return n && n.kid === kid.id && n.until && ids.indexOf(n.id) >= 0; });
+    if (!ns.length) return;
+    rememberUndo();
+    if (!S.delivered || typeof S.delivered !== 'object' || Array.isArray(S.delivered)) S.delivered = {};
+    ns.forEach(function (n) {
+      var dk = kid.id + '|' + n.id;
+      var arr = S.delivered[dk] || (S.delivered[dk] = []);
+      if (!arr.some(function (x) { return Logic.norm(x).toLowerCase() === key; })) arr.push(Logic.norm(name));
+    });
+    var k = bagKey(), ck = Logic.checkKey(kid.id, k);
+    if (S.checks[ck]) S.checks[ck] = S.checks[ck].filter(function (x) { return x !== name; });
+    refreshHistory(kid, k);
+    save();
+    UI.hideBubble();
+    var bag = Logic.buildBag(S, kid, k);
+    if (!bag.items.length) UI.closeSheet('sheet-bag');
+    renderAll();
+    UI.toast(name + '은(는) 냈어요. 이제 가방에 넣지 않아요', true);
+    var pr = Logic.progress(S, kid, bag);
+    if (pr.total && pr.done === pr.total) completeBag(kid, k);
+  }
   // 길게 누른 칸의 '아침에 넣기'/'밤에 넣기': 그 물건을 아침 물건 목록(S.morning)에 넣거나 뺀다 (모든 날에)
   function morningToggle(name) {
     var kid = curKid();
@@ -1451,6 +1477,8 @@
     $('note-head').textContent = Logic.nameI(kid.name) + ' 알림장';
     $('note-date').value = n ? n.date : (dateKey || bagKey());
     $('note-title').value = n ? (n.title || '') : '';
+    $('note-until').value = n && n.until ? n.until : '';   // R-134 비우면 하루만
+    UI.clearErr('note-until', null);
     $('note-add').value = '';
     $('note-paste').value = '';
     $('note-q').value = '';
@@ -1514,19 +1542,22 @@
     if (!V.note.items.length) return UI.fieldErr('note-add', 'note-err', '준비물을 하나 이상 넣어 주세요.');
     var title = Logic.norm($('note-title').value);
     if (title.length > 40) return UI.fieldErr('note-title', 'note-err', '40자 안으로 넣어 주세요.');
+    // R-134 언제까지: 비우면 하루만, 있으면 가져갈 날과 같거나 뒤여야 한다
+    var until = $('note-until').value || '';
+    if (until && (!Logic.validKey(until) || until < d)) return UI.fieldErr('note-until', 'note-err', '가져갈 날과 같거나 뒤 날을 골라 주세요.');
     var n = V.note.id ? S.notes.filter(function (x) { return x.id === V.note.id; })[0] : null;
     var kids = n ? [] : pickedKids(V.note.kids, kid);
     if (!n && !kids.length) return UI.fieldErr('note-kids', 'note-err', '넣을 아이를 한 명 이상 골라 주세요.');
     rememberUndo();
-    if (n) { n.date = d; n.title = title; n.items = V.note.items.slice(); }
+    if (n) { n.date = d; n.title = title; n.items = V.note.items.slice(); if (until) n.until = until; else delete n.until; }
     // R-119 새 알림장은 고른 아이마다 하나씩 (같은 준비물, 따로 지우고 고칠 수 있게 id 는 따로)
     else Logic.notesForKids(kids.map(function (k) { return k.id; }), d, title, V.note.items, function () { return Store.uid('n'); })
-      .forEach(function (x) { S.notes.push(x); });
+      .forEach(function (x) { if (until) x.until = until; S.notes.push(x); });
     save();
     UI.closeSheet('sheet-note');
     renderAll();
     var school = Logic.isSchoolDay(d, S.settings.holidays);
-    UI.toast(Logic.shortLabel(d) + ' ' + kidsLabel(kids) + '가방에 ' + V.note.items.length + '개 넣었어요' + (school ? '' : ' (쉬는 날이에요)'), true);
+    UI.toast(Logic.shortLabel(d) + (until && until !== d ? '~' + Logic.shortLabel(until) + ' 날마다 ' : ' ') + kidsLabel(kids) + '가방에 ' + V.note.items.length + '개 넣었어요' + (school ? '' : ' (쉬는 날이에요)'), true);
   }
   function deleteNote() {
     var id = V.note && V.note.id;
@@ -1939,6 +1970,8 @@
     UI.welcomeDemo(false);
     V.welcomeTry = [];
     UI.renderWelcomeTry(V.welcomeTry);
+    var wsBtn = document.querySelector('[data-act="welcome-start"]');
+    if (wsBtn) wsBtn.classList.remove('nudge');   // R-135 다시 열면 눌러 보기가 비었으니 nudge 도 거둔다
     // captureShots 차례: 가방 · 가방 시트 · 시간표 · 꾸러미 ·더보기 → 앞 3장
     // 쪽마다 볼 곳: 가방 그림 · 가방 시트 칸 · 시간표 (UI.renderWelcomeShots 가 그 부분을 창 가운데 둔다)
     var n = UI.renderWelcomeShots(shots.slice(0, 3), ['.bag-stage', '#bs-pages, .grid', '.week']);
@@ -1978,6 +2011,13 @@
     UI.setBagItems(art, sel);
     UI.setArt(art, pr);   // 셋 다 넣으면 s4(덮개 닫힘)
     if (on && pr.done >= pr.total) { SFX.done(); UI.confetti('ov-welcome'); }
+    // R-135 셋 다 넣은 순간 '시작하기' 에 nudge (하나라도 빼면 거둔다)
+    var startBtn = document.querySelector('[data-act="welcome-start"]');
+    if (startBtn) {
+      var full = pr.done >= pr.total;
+      startBtn.classList.toggle('nudge', full);
+      if (full && on) { try { startBtn.focus({ preventScroll: false }); } catch (e) { startBtn.focus(); } }
+    }
   }
   function openHelp() {
     V.help = { i: 0, shots: captureShots() };
@@ -3004,6 +3044,7 @@
     'bag-done': bagDone,
     'bag-handoff': bagHandoff,
     'skip-item': function (b) { skipItem(b.getAttribute('data-name')); },
+    'note-delivered': function (b) { noteDelivered(b.getAttribute('data-name'), (b.getAttribute('data-notes') || '').split(',')); },
     'morning-toggle': function (b) { morningToggle(b.getAttribute('data-name')); },
     'wear-toggle': function (b) { wearToggle(b.getAttribute('data-name')); },
     'tpl-cell': tplCell,

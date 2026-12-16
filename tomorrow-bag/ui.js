@@ -231,6 +231,25 @@ var UI = (function () {
     }
     return h + '</div>';
   }
+  // R-133 나가는 쪽 표시: animationend(혹은 움직임 줄이기면 즉시) 뒤 'leaving' 을 뗀다
+  function markLeaving(el) {
+    var reduce = document.body.classList.contains('reduce') ||
+      (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (el._lvDone) el._lvDone(); // 앞서 걸어 둔 떼기는 거둔다(빨리 연달아 넘길 때)
+    if (reduce) { el.classList.remove('leaving'); return; }
+    el.classList.add('leaving');
+    var done = function () {
+      el._lvDone = null;
+      el.removeEventListener('animationend', onEnd);
+      clearTimeout(t);
+      el.classList.remove('leaving');
+    };
+    var onEnd = function (e) { if (e.target === el) done(); };
+    el.addEventListener('animationend', onEnd);
+    // animationend 가 오지 않는 경우(숨긴 화면 등)에도 남지 않게 한 번 더 뗀다
+    var t = setTimeout(done, 1000);
+    el._lvDone = done;
+  }
   // n 쪽으로 옮기고 실제로 옮긴 쪽 번호를 돌려준다
   function setPage(id, n) {
     var pager = document.querySelector('.pager[data-pg="' + id + '"]');
@@ -249,7 +268,17 @@ var UI = (function () {
     // 이 pager 의 지금 쪽에만 'cur' 를 붙이고 나머지에서는 뗀다 (R-124)
     // R-130 바로 아래 쪽(.track > .pg)만 센다: 처음 안내는 찍은 그림 안에 가방 시트의 .pg 가 들어 있어, 자손으로 세면 쪽 번호가 밀린다
     var pgs = pager.firstChild ? pager.firstChild.children : [];
+    // R-133 처음 안내: 바로 전 쪽에 'leaving' 을 붙여 위에서 사라지게 하고(style.css shotOut), animationend 뒤 뗀다.
+    // 움직임 줄이기(설정 또는 기기 설정)면 바로 뗀다
+    var prevPg = null;
+    if (id === 'welcome') {
+      for (var q = 0; q < pgs.length; q++) {
+        if (pgs[q].classList.contains('cur') && q !== n) prevPg = pgs[q];
+        pgs[q].classList.remove('leaving');
+      }
+    }
     for (var p = 0; p < pgs.length; p++) pgs[p].classList.toggle('cur', p === n);
+    if (prevPg) markLeaving(prevPg);
     var pg = pgs[n];
     var g = pg && pg.getAttribute('data-g');
     var band = document.querySelector('[data-band="' + id + '"]');
@@ -1176,6 +1205,8 @@ var UI = (function () {
         (it.group === 'class' || it.group === 'after' ? '<button class="btn small" type="button" data-act="pack-item-out" data-name="' + esc(it.name) + '">꾸러미에서 빼기</button>' : '') +
         // R-112 칸 그림을 직접 고른다 (이름으로 못 찾아 가방 그림이 된 물건도 알맞은 그림으로)
         '<button class="btn small" type="button" data-act="pic-edit" data-name="' + esc(it.name) + '">그림 바꾸기</button>') +
+      // R-134 기한 알림장 물건이면 '냈어요' (누르면 그 알림장 기한까지 다시 넣지 않는다, 아이가 챙겨요에서도)
+      (it.group === 'note' && it.dues && it.dues.length ? '<button class="btn small" type="button" data-act="note-delivered" data-name="' + esc(it.name) + '" data-notes="' + esc(it.dues.join(',')) + '">냈어요</button>' : '') +
       '<span class="tiny">' + esc(it.sources.join(' · ')) + '</span>';
     b.hidden = false;
     placeBubble(b, sheet, btn);

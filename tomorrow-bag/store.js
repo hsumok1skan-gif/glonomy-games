@@ -52,7 +52,8 @@ var Store = (function () {
       itemPics: {},                                          // R-112 물건마다 부모가 고른 칸 그림 { 'norm·소문자 이름': DATA.ICONS id }
       rules: DATA.RULES.map(function (r) { var o = { id: r.id, dow: r.dow, item: r.item, on: true }; if (r.kind) o.kind = r.kind; return o; }),
       notes: [],
-      ruleNo: [],                                            // R-131 '알림장에 자주 와요' 에서 '괜찮아요' 한 것 ['요일|norm·소문자 이름'] (다시 권하지 않는다)
+      delivered: {},                                         // R-134 기한 알림장에서 '냈어요' 한 물건 { '아이 id|알림장 id': ['동의서'] } (그 뒤 가방에 넣지 않는다)
+      ruleNo: [],                                           // R-131 '알림장에 자주 와요' 에서 '괜찮아요' 한 것 ['요일|norm·소문자 이름'] (다시 권하지 않는다)
       checks: {},
       skips: {},
       outs: {},                                              // 어제 가방에서 꺼냈다고 표시한 물건 (챙김 수·기록에는 넣지 않는다)
@@ -131,6 +132,19 @@ var Store = (function () {
     // R-131 다시 권하지 않을 요일 규칙 제안: 배열이 아니면 [], '1~5|이름' 꼴 글만 남긴다
     if (!Array.isArray(d.ruleNo)) d.ruleNo = [];
     d.ruleNo = d.ruleNo.filter(function (x) { return typeof x === 'string' && /^[1-5]\|\S/.test(x); });
+    // R-134 기한 알림장: until 이 있는 날(validKey)이 아니거나 가져갈 날(date)보다 앞이면 지운다 → 하루만
+    if (Array.isArray(d.notes)) d.notes.forEach(function (n) { fixUntil(n); });
+    // R-134 낸 물건: 객체가 아니면 {}. 키는 '아이|알림장 id', 값은 빈 글이 아닌 글만 남긴 배열 (비거나 배열이 아니면 그 키를 지운다)
+    var dvIn = d.delivered, dvOut = {};
+    if (dvIn && typeof dvIn === 'object' && !Array.isArray(dvIn)) {
+      Object.keys(dvIn).forEach(function (k) {
+        var v = dvIn[k];
+        if (k.indexOf('|') < 1 || !Array.isArray(v)) return;
+        v = v.filter(function (x) { return typeof x === 'string' && x.trim(); });
+        if (v.length) dvOut[k] = v;
+      });
+    }
+    d.delivered = dvOut;
     // R-95 놓는 곳: 객체가 아니면 {}. 키는 norm·소문자 이름, 값은 norm 한 글(20자 넘으면 자른다). 빈 글·글 아닌 값은 버린다
     var pl = d.places, pOut = {};
     if (pl && typeof pl === 'object' && !Array.isArray(pl)) {
@@ -279,6 +293,12 @@ var Store = (function () {
     return d;
   }
 
+  // R-134 알림장의 until('YYYY-MM-DD'): 있는 날이 아니거나 date 보다 앞이면 지운다
+  function fixUntil(n) {
+    if (!n || typeof n !== 'object' || !('until' in n)) return;
+    if (!(typeof n.until === 'string' && Logic.validKey(n.until) && typeof n.date === 'string' && n.until >= n.date)) delete n.until;
+  }
+
   function validStk(v) {
     return typeof v === 'number' && v % 1 === 0 && v >= 0 && v <= 11;
   }
@@ -304,6 +324,7 @@ var Store = (function () {
     if (d.notes !== undefined && !Array.isArray(d.notes)) errs.push('알림장 목록이 맞지 않아요.');
     else if (Array.isArray(d.notes)) d.notes.forEach(function (n, i) {
       if (!n || !/^\d{4}-\d{2}-\d{2}$/.test(n.date) || !isStrArr(n.items)) errs.push((i + 1) + '번째 알림장의 날짜나 준비물이 맞지 않아요.');
+      else fixUntil(n);   // R-134 틀린 기한은 지우고 하루만 가져가는 알림장으로 둔다
     });
     if (d.history !== undefined && !Array.isArray(d.history)) errs.push('가방 달력 기록이 맞지 않아요.');
     else if (Array.isArray(d.history)) d.history.forEach(function (h, i) {

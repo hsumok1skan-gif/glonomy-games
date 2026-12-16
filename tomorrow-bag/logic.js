@@ -375,8 +375,23 @@ var Logic = (function () {
     var edit = (state.dayEdits && kid && state.dayEdits[checkKey(kid.id, k)]) || {};
     var editP = edit.p || {}, editAfter = edit.after || {};
 
+    // R-134 기한 알림장(n.until): n.date <= k <= n.until 인 날마다 넣는다. '냈어요' 한 물건(state.delivered['아이|알림장 id'])은 뺀다.
+    // 출처 글은 '알림장 · (제목 ·) 금요일까지' 꼴, 물건의 it.dues 에 그 알림장 id 를 모아 말풍선 '냈어요' 버튼에 쓴다
+    var dv = (state.delivered && typeof state.delivered === 'object' && !Array.isArray(state.delivered)) ? state.delivered : {};
     (state.notes || []).forEach(function (n) {
-      if (n.kid === kid.id && n.date === k) n.items.forEach(function (x) { add(x, n.title ? '알림장 · ' + n.title : '알림장', 'note', '📝'); });
+      if (!n || n.kid !== kid.id || !Array.isArray(n.items)) return;
+      var due = typeof n.until === 'string' && validKey(n.until) && n.until >= n.date;
+      var last = due ? n.until : n.date;
+      if (!(n.date <= k && k <= last)) return;
+      var gone = (due && n.id && Array.isArray(dv[kid.id + '|' + n.id])) ? dv[kid.id + '|' + n.id].map(function (x) { return norm(splitQty(String(x)).base).toLowerCase(); }) : [];
+      var src = '알림장' + (n.title ? ' · ' + n.title : '') + (due ? ' · ' + untilLabel(n.until, k) : '');
+      n.items.forEach(function (x) {
+        var key = norm(splitQty(x).base).toLowerCase();
+        if (gone.indexOf(key) >= 0) return;
+        add(x, src, 'note', '📝');
+        var it = map[key];
+        if (due && n.id && it) { if (!it.dues) it.dues = []; if (it.dues.indexOf(n.id) < 0) it.dues.push(n.id); }
+      });
     });
     // 아이마다 따로 둔 매일·요일 목록이 있으면 그것을, 없으면 모든 아이 공용(state.daily·state.rules)을 쓴다
     var rules = (kid && Array.isArray(kid.rules)) ? kid.rules : (state.rules || []);
@@ -427,6 +442,14 @@ var Logic = (function () {
   }
 
   function checkKey(kidId, k) { return kidId + '|' + k; }
+  // R-134 기한 알림장 출처 글: 그 주 안(6일 안)이면 '금요일까지', 더 멀면 '11/20까지'
+  function untilLabel(until, k) {
+    var diff = Math.round((fromKey(until) - fromKey(k)) / 86400000);
+    if (diff <= 0) return '오늘까지';
+    if (diff <= 6) return DATA.DOW[dow(until)] + '요일까지';
+    var d = fromKey(until);
+    return (d.getMonth() + 1) + '/' + d.getDate() + '까지';
+  }
 
   // R-110 가방 칸의 '꾸러미에서 빼기': 그날 buildBag 에서 그 물건의 sources('n교시 이름'·'방과후 이름')에 든 꾸러미 가운데
   // kind 가 subj/acad 이고 items 에 그 물건(Logic.norm·소문자, 수량 뗀 이름)이 있는 것 → 꾸러미 배열. 수업·방과후 물건이 아니면 []
@@ -2048,6 +2071,18 @@ var Logic = (function () {
     eq('이미 목요일 규칙이면 제안 0개', ruleSuggest(rs3, rs3K, '2026-11-30').length, 0);
     rs3.rules = []; rs3.ruleNo = ['4|영어 단어장'];
     eq('괜찮아요 한 제안은 0개', ruleSuggest(rs3, rs3K, '2026-11-30').length, 0);
+    // R-134 기한 알림장: 11/02(월)~11/06(금) 동의서는 11/04 가방에 있고 11/09 에는 없다. 냈다고 표시하면 11/05 에 없다
+    var dvS = { packs: [], daily: [], rules: [], checks: {}, skips: {}, settings: { holidays: [] }, delivered: {},
+      notes: [{ id: 'dn', kid: 'dv', date: '2026-11-02', until: '2026-11-06', title: '', items: ['동의서'] }] };
+    var dvK = { id: 'dv', week: kid.week };
+    var dvHas = function (k) { return buildBag(dvS, dvK, k).items.filter(function (i) { return i.name === '동의서' && i.group === 'note'; })[0] || null; };
+    var dv4 = dvHas('2026-11-04');
+    eq('기한 동의서 11/04 가방에 있음', !!dv4 + '|' + (dv4 ? dv4.sources.join(',') + '|' + dv4.dues.join(',') : ''), 'true|알림장 · 금요일까지|dn');
+    eq('기한 동의서 11/09 에는 없음', dvHas('2026-11-09'), null);
+    dvS.delivered['dv|dn'] = ['동의서'];
+    eq('냈다고 표시한 뒤 11/05 에 없음', dvHas('2026-11-05'), null);
+    eq('기한 없는 알림장은 그날만', buildBag({ packs: [], daily: [], rules: [], settings: { holidays: [] },
+      notes: [{ id: 'd1', kid: 'dv', date: '2026-11-02', items: ['색종이'] }] }, dvK, '2026-11-03').items.length, 0);
     eq('쉬는 날 bagDate',bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings, obS, obK) + '|' + bagDate(new Date(2026, 11, 19, 10, 0, 0), obS.settings), '2026-12-23|2026-12-24');
     if (typeof QR !== 'undefined') {
       // 10) QR 오류 정정: 1-M 'HELLO WORLD' 데이터 16글자의 오류 정정 10글자
