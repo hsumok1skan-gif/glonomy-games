@@ -464,6 +464,11 @@
     <div class="muted holiday-hint" id="holiday-hint">방학처럼 긴 쉬는 날은 끝 날짜도 고르세요. 비우면 하루만 넣어요. 주말은 저절로 빠져요.</div>
     <div class="err" id="holiday-err"></div>
     <div id="holiday-chips" class="chips" style="margin-top:8px"></div>
+    <label class="f" for="sched-paste">학사일정 글로 한 번에</label>
+    <textarea id="sched-paste" rows="4" maxlength="3000" placeholder="10/9 한글날&#10;11/20 재량휴업일&#10;12/24~2/28 겨울방학&#10;10월 15일 현장체험학습" aria-label="학교에서 받은 학사일정 글"></textarea>
+    <p class="tiny">방학·휴업·공휴일은 쉬는 날로(평일만), 현장체험학습·운동회·방학식 같은 행사는 지금 아이 가방에 준비물로 넣어요.</p>
+    <div class="err" id="sched-err"></div>
+    <button class="btn wide" type="button" data-act="sched-apply" style="margin-top:8px">학사일정 넣기</button>
   </div>
 </div>
 

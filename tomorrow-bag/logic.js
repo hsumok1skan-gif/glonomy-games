@@ -1463,6 +1463,13 @@ var Logic = (function () {
     eq('첫 묶음 날 수', hg[0].length, 10);
     // 6/1~8/31 쉬면 5/31(월) 다음 학교 가는 날은 9/1(수) — 60일보다 긴 쉬는 날도 건너뛴다
     eq('긴 방학 뒤 학교 가는 날', nextSchoolDay('2027-05-31', holidayRange('2027-06-01', '2027-08-31')), '2027-09-01');
+    // R-137 학사일정 글: 10/9 한글날(금) + 11/20 재량휴업일(금) + 12/24~2/28 겨울방학(평일 47일) = 49일,
+    // 12/23 방학식은 쉬는 날이 아니라 행사, 10월 15일 현장체험학습도 행사
+    var sc = parseScheduleText('10/9 한글날, 11/20 재량휴업일\n12월 23일 방학식\n12/24~2/28 겨울방학\n10월 15일 현장체험학습', '2026-10-01');
+    eq('학사일정 쉬는 날 수', sc.holidays.length, 49);
+    eq('학사일정 겨울방학 끝은 다음 해', sc.holidays[sc.holidays.length - 1], '2027-02-26');
+    eq('학사일정 방학식 날은 학교 감', sc.holidays.indexOf('2026-12-23'), -1);
+    eq('학사일정 행사 2개', sc.events.map(function (e) { return e.date + ' ' + e.id; }).join(', '), '2026-10-15 e-trip, 2026-12-23 e-end');
     // 4) 합치기: 같은 물병이 1·3교시 체육, 방과후 수영, 매일에서 나오면 한 줄, 출처 4개
     var st = {
       packs: [
@@ -2103,6 +2110,82 @@ var Logic = (function () {
       .map(function (id) { return { id: uid(), kid: id, date: date, title: title || '', items: (items || []).slice() }; });
   }
 
+  // R-137 학사일정 글 → { holidays: [YYYY-MM-DD…], events: [{date, id}] }
+  // 줄(과 쉼표·쌍반점으로 나눈 토막)마다 'n/n'·'n월 n일' 날짜와 '~' 기간(…~n/n, …~n월 n일, …~n일)을 읽는다.
+  // 연도는 baseKey 의 해로 잡고, baseKey 60일 앞보다 이르면 다음 해 (학년도: 10월에 넣은 '2/28' 은 다음 해 2월).
+  // 기간 끝이 시작보다 앞이면 끝을 다음 해로 ('12/24~2/28').
+  // 쉬는 말(방학·휴업·공휴일·쉬는/쉼·대체·개교기념, 공휴일 이름)이 들면 holidays 에 holidayRange(평일만)로.
+  // DATA.EVENTS 이름 앞 2글자(방학식·개학식은 '방학식'·'개학')가 들면 events 에 그 토막 첫 날짜로.
+  var SCHED_OFF = ['방학', '휴업', '공휴일', '쉬는', '쉼', '대체', '개교기념', '재량', '한글날', '개천절', '성탄절', '크리스마스',
+    '설날', '설 연휴', '추석', '어린이날', '현충일', '광복절', '삼일절', '3·1절', '신정', '부처님', '선거일', '연휴'];
+  function schedEventKeys() {
+    var evs = (typeof DATA !== 'undefined' && DATA && Array.isArray(DATA.EVENTS)) ? DATA.EVENTS : [];
+    return evs.map(function (e) {
+      var k = String(e.name || '').replace(/\s+/g, '').slice(0, 2);
+      if (k === '방학') k = '방학식';   // '겨울방학'(쉬는 날)과 '방학식'(학교 가는 행사 날)을 가른다
+      return { id: e.id, key: k };
+    }).filter(function (x) { return x.key.length >= 2; });
+  }
+  function schedKey(m, d, baseKey) {
+    m = +m; d = +d;
+    if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+    var y = +baseKey.slice(0, 4);
+    var k = y + '-' + pad(m) + '-' + pad(d);
+    if (!validKey(k) || k < addDays(baseKey, -60)) k = (y + 1) + '-' + pad(m) + '-' + pad(d);
+    return validKey(k) ? k : null;
+  }
+  function nextYearKey(k) {
+    var n = (+k.slice(0, 4) + 1) + k.slice(4);
+    return validKey(n) ? n : null;
+  }
+  function parseScheduleText(text, baseKey) {
+    var out = { holidays: [], events: [] };
+    if (typeof text !== 'string' || !text) return out;
+    if (typeof baseKey !== 'string' || !validKey(baseKey)) baseKey = toKey(new Date());
+    var hSeen = {}, eSeen = {}, evKeys = schedEventKeys();
+    var DATE = /(\d{1,2})\s*(?:\/|월\s*)(\d{1,2})\s*일?/g;
+    var RANGE = /^\s*(?:\([^)]{0,4}\))?\s*[~～〜\-–—]\s*(?:(\d{1,2})\s*(?:\/|월\s*))?(\d{1,2})\s*일?/;
+    text.slice(0, 5000).split(/\r?\n|[,;，]/).forEach(function (seg) {
+      if (!seg || !/\d/.test(seg)) return;
+      var spans = [], m;
+      DATE.lastIndex = 0;
+      while ((m = DATE.exec(seg))) {
+        var from = schedKey(m[1], m[2], baseKey);
+        if (!from) continue;
+        var to = from, rest = seg.slice(DATE.lastIndex), r = RANGE.exec(rest);
+        if (r) {
+          var em = r[1] ? +r[1] : +m[1], ed = +r[2];
+          var cand = schedKey(em, ed, baseKey);
+          if (cand && cand < from) cand = nextYearKey(cand);
+          if (cand && cand >= from && spanDays(from, cand) <= HOLIDAY_MAX_DAYS) {
+            to = cand;
+            DATE.lastIndex += r[0].length;
+          }
+        }
+        spans.push({ from: from, to: to });
+      }
+      if (!spans.length) return;
+      var words = seg.replace(DATE, ' ').replace(/\s+/g, '');
+      var off = words.replace(/방학식/g, '');
+      var isOff = SCHED_OFF.some(function (w) { return off.indexOf(w.replace(/\s+/g, '')) >= 0; });
+      if (isOff) {
+        spans.forEach(function (s) {
+          holidayRange(s.from, s.to).forEach(function (k) { if (!hSeen[k]) { hSeen[k] = 1; out.holidays.push(k); } });
+        });
+      }
+      evKeys.forEach(function (e) {
+        if (words.indexOf(e.key) < 0) return;
+        var k = spans[0].from + '|' + e.id;
+        if (eSeen[k]) return;
+        eSeen[k] = 1;
+        out.events.push({ date: spans[0].from, id: e.id });
+      });
+    });
+    out.holidays.sort();
+    out.events.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    return out;
+  }
+
   // R-131 되풀이되는 알림장 → 요일 규칙 제안: todayKey 앞 28일(todayKey 빼고) 그 아이 알림장에서
   // 같은 요일(월~금)에 같은 물건(splitQty base, norm·소문자)이 다른 날 3번 이상 나오고 아직 그 요일 규칙이 아닌 것
   // → [{dow, item, n}] (n 많은 순, 같으면 요일·이름 순, 최대 3개). 규칙은 buildBag 처럼 kid.rules 가 있으면 그것, 없으면 state.rules
@@ -2141,7 +2224,7 @@ var Logic = (function () {
   }
 
   return {
-    ruleSuggest: ruleSuggest,
+    ruleSuggest: ruleSuggest, parseScheduleText: parseScheduleText,
     notesForKids: notesForKids, subProgress: subProgress,
     toKey: toKey, fromKey: fromKey, addDays: addDays, dow: dow, validKey: validKey, placeOf: placeOf,
     holidayRange: holidayRange, holidayGroups: holidayGroups, spanDays: spanDays, HOLIDAY_MAX_DAYS: HOLIDAY_MAX_DAYS,

@@ -2384,6 +2384,41 @@
     UI.toast(add.length + '일을 쉬는 날로 넣었어요', true);
   }
 
+  // R-137 학사일정 글 → 쉬는 날(평일만, 이미 있는 날 빼고) + 행사 꾸러미(지금 아이, 같은 날 같은 행사는 빼고)
+  function applySchedule() {
+    var txt = String($('sched-paste').value || '');
+    if (!Logic.norm(txt)) return UI.fieldErr('sched-paste', 'sched-err', '학교에서 받은 학사일정 글을 붙여 넣어 주세요.');
+    var r = Logic.parseScheduleText(txt.slice(0, 3000), todayKey());
+    var hs = S.settings.holidays;
+    var addH = r.holidays.filter(function (k) { return hs.indexOf(k) < 0; });
+    var kid = curKid(), addE = [];
+    if (kid) {
+      r.events.forEach(function (e) {
+        var ev = DATA.EVENTS.filter(function (x) { return x.id === e.id; })[0];
+        if (!ev) return;
+        var dup = S.notes.some(function (n) { return n && n.kid === kid.id && n.date === e.date && n.title === ev.name; });
+        if (!dup) addE.push({ ev: ev, date: e.date });
+      });
+    }
+    if (!r.holidays.length && !r.events.length) return UI.fieldErr('sched-paste', 'sched-err', '날짜(예: 10/9, 12월 24일)와 방학·휴업·행사 이름이 든 줄을 찾지 못했어요.');
+    if (!addH.length && !addE.length) return UI.fieldErr('sched-paste', 'sched-err', kid || !r.events.length ? '글에 있는 쉬는 날·행사는 이미 모두 들어 있어요.' : '행사는 아이를 먼저 알려 주면 넣을 수 있어요.');
+    UI.clearErr('sched-paste', 'sched-err');
+    rememberUndo();
+    addH.forEach(function (k) { S.settings.holidays.push(k); });
+    addE.forEach(function (x) {
+      Logic.notesForKids([kid.id], x.date, x.ev.name, x.ev.items, function () { return Store.uid('n'); })
+        .forEach(function (n) { S.notes.push(n); });
+    });
+    $('sched-paste').value = '';
+    V.offset = 0;
+    save(); renderAll();
+    UI.renderDays(S, todayKey());
+    var msg = [];
+    if (addH.length) msg.push('쉬는 날 ' + addH.length + '일');
+    if (addE.length) msg.push('행사 ' + addE.length + '개');
+    UI.toast('학사일정에서 ' + msg.join(', ') + ' 넣었어요', true);
+  }
+
   // ---- 선생님 모드: 반 준비물을 링크 주소(#t=…) 안에 담고 QR코드로 그린다. 서버 없음 ----
   function openTeacher() {
     if (!S.settings.teacher) return UI.toast('설정에서 선생님 모드를 먼저 켜 주세요');
@@ -3220,7 +3255,7 @@
       var wk = Logic.pickupWeek(S, Logic.bagDate(now(), S.settings));
       copyText(Logic.pickupWeekText(w, wk[w] || []), w === Logic.NO_WHO ? '정하지 않은 날을 복사했어요' : w + ' 이번 주 데리러 갈 날을 복사했어요');
     },
-    'days-open': function () { UI.renderDays(S, todayKey()); UI.clearErr('holiday-add', 'holiday-err'); UI.clearErr('holiday-end'); openSheet('sheet-days'); },
+    'days-open': function () { UI.renderDays(S, todayKey()); UI.clearErr('holiday-add', 'holiday-err'); UI.clearErr('holiday-end'); UI.clearErr('sched-paste', 'sched-err'); openSheet('sheet-days'); },
     'holiday-del': function (b) {
       var d = b.getAttribute('data-date');
       askConfirm(Logic.shortLabel(d) + '을(를) 쉬는 날에서 뺄까요?', '빼기', function () {
@@ -3230,6 +3265,7 @@
         save(); renderAll(); UI.toast('뺐어요', true);
       });
     },
+    'sched-apply': applySchedule,
     // 방학처럼 이어진 쉬는 날 묶음을 한 번에 빼기 (data-from~data-to 사이 쉬는 날 모두)
     'holiday-range-del': function (b) {
       var f = b.getAttribute('data-from'), t = b.getAttribute('data-to');
@@ -3294,6 +3330,21 @@
       S.settings.welcomed = true; UI.closeSheet('ov-welcome'); UI.welcomeDemo(false); stopWelcome(); addSample();
       // 처음 한 번: 하윤이 가방 화면의 네 곳을 차례로 짚어 준다
       if (S.settings.tourSeen === false) { V.tour = 0; if (!tourSync(UI.showTour(0))) endTour(); else setTimeout(placeTour, 300); }
+    },
+    // R-138 처음 안내 미리보기 장을 누르면 예시로 그 화면을 연다: 0 가방 · 1 가방 챙기기(가방 시트) · 2 시간표
+    'welcome-shot': function (b) {
+      var n = +b.getAttribute('data-n') || 0;
+      stopWelcome(); UI.closeSheet('ov-welcome'); UI.welcomeDemo(false);
+      S.settings.welcomed = true;
+      var sk = S.kids.filter(function (k) { return k.sample; })[0];
+      if (sk) { S.cur = sk.id; V.offset = 0; save(); renderAll(); }   // 예시 아이가 이미 있으면 그 아이로 바꾼다
+      else addSample();
+      if (n === 2) go('week');
+      else {
+        go('bag');
+        if (n === 1) openBag();
+        else if (S.settings.tourSeen === false) { V.tour = 0; if (!tourSync(UI.showTour(0))) endTour(); else setTimeout(placeTour, 300); }
+      }
     },
     'welcome-join': openJoin,
     'welcome-try': welcomeTry,

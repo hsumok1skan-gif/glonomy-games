@@ -1142,21 +1142,29 @@ body.reduce .btn.main.nudge { animation: none; }
 /* R-127 겹침 흐림 없애기: 들어오는 쪽(.cur)이 위(z-index 1)에서 바로 나타나고, 나가는 쪽은 --dur 만큼 기다렸다가(지연) 사라진다.
    그래서 넘기는 동안 아래에는 늘 불투명한 앞 장이 깔려, 두 장이 반투명으로 겹쳐 하얗게 바래 보이지 않는다 */
 /* R-133 깔끔히 바꾸기: 들어오는 쪽(.cur)은 흐려지지 않고 바로 불투명하게 아래(z 1)에 깔리고,
-   나가는 쪽(.leaving, ui.js setPage 가 붙이고 animationend 뒤 뗌)만 위(z 2)에서 shotOut 으로 사라진다.
-   들어오는 쪽이 반투명한 동안 뒤 장이 비쳐 글자가 뭉개지는 일이 없다 */
+   나가는 쪽만 위(z 2)에서 흐려지며 사라졌다 — R-136 에서 이 방식은 거뒀다(나가는 장이 위에서 반투명하게 덮어 겹쳐 보였다) */
+/* R-136 장 겹침 없애기: 나가는 쪽을 위에 남겨 두지 않는다. 지금 쪽(.cur)이 아닌 장은 넘기는 순간 바로 숨기고(visibility hidden),
+   들어오는 쪽만 shotIn 으로 나타난다. 그래서 어느 순간에도 두 장이 함께 그려지지 않아 시간표 위에 가방 시트 칸이 비치지 않는다. */
 #welcome-shots > .pager > .track > .pg { grid-area: 1 / 1; opacity: 0; transition: none; }
-#welcome-shots > .pager > .track > .pg.cur { opacity: 1; transition: none; z-index: 1 }
-#welcome-shots > .pager > .track > .pg.leaving { opacity: 1; z-index: 2; animation: shotOut var(--dur) ease-in forwards }
-@keyframes shotOut { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(-16px); } }
-body.reduce #welcome-shots .pg.leaving { animation: none; opacity: 0 }
-body.reduce #welcome-shots > .pager > .track > .pg.leaving { animation: none; opacity: 0 } /* 위 .leaving 규칙보다 앞서게 같은 선택자로 한 번 더 */
-@media (prefers-reduced-motion: reduce) { #welcome-shots > .pager > .track > .pg.leaving { animation: none; opacity: 0; } }
+#welcome-shots > .pager > .track > .pg:not(.cur) { visibility: hidden; opacity: 0; }
+#welcome-shots > .pager > .track > .pg.cur { visibility: visible; opacity: 1; transition: none; z-index: 1 }
+#welcome-shots > .pager > .track > .pg.cur { animation: shotIn var(--dur) ease-out }
+@keyframes shotIn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+body.reduce #welcome-shots > .pager > .track > .pg.cur { animation: none; }
+@media (prefers-reduced-motion: reduce) { #welcome-shots > .pager > .track > .pg.cur { animation: none; } }
 .welcome-shots .shot-box { pointer-events: none; box-shadow: 0 4px 14px var(--shadow-lift); width: min(calc(390px * var(--shot-s)), 100%); height: var(--shot-h); background: var(--bg); }
 /* R-121 미리보기 창 위·아래 잘린 끝 10% 를 흐리게: 글자 중간에서 뚝 잘려 보이지 않게 한다. 화면 맨 위·맨 아래에 닿은 쪽(ui.js aimWelcomeShots 가 edge-top·edge-bottom 을 붙임)은 흐리지 않는다. 도움말(#help-body)의 .shot-box 에는 걸리지 않는다 */
 .welcome-shots .shot-box { mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent); }
 .welcome-shots .shot-box.edge-top { mask-image: linear-gradient(to bottom, #000 90%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 90%, transparent); }
 .welcome-shots .shot-box.edge-bottom { mask-image: linear-gradient(to bottom, transparent, #000 10%); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10%); }
 .welcome-shots .shot-box.edge-top.edge-bottom { mask-image: none; -webkit-mask-image: none; }
+/* R-138 미리보기 장을 누르면 그 화면으로: .shot-box 바깥의 투명 버튼(.shot-hit)이 창 전체를 덮는다. 그림(.shot)은 눌리지 않는 그대로 */
+#welcome-shots > .pager > .track > .pg { position: relative; }
+.shot-hit { position: absolute; top: 0; left: 50%; width: min(calc(390px * var(--shot-s)), 100%); height: var(--shot-h); min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 12px; background: transparent; cursor: pointer; transform: translateX(-50%); transition: transform 0.12s ease-out; -webkit-tap-highlight-color: transparent; }
+.shot-hit:focus-visible { outline: 3px solid var(--sub); outline-offset: 2px; }
+.shot-hit:active { transform: translateX(-50%) scale(0.98); }
+body.reduce .shot-hit { transition: none; }
+@media (prefers-reduced-motion: reduce) { .shot-hit { transition: none; } }
 /* 휴대폰 세로 화면: 처음 안내 카드를 화면 높이만큼 세우고 내용을 세로 전체에 펴서, 카드 위아래에 빈 종이색이 남지 않게 한다 (남는 높이는 fitWelcomeShots 가 미리보기 창에 먼저 준다) */
 @media (max-width: 560px) {
   #ov-welcome.dim.center .sheet { min-height: calc(100vh - 32px); min-height: calc(100dvh - 32px); justify-content: space-between; }   /* space-between: 아주 낮은 화면에서 넘쳐도 위쪽이 잘리지 않고 스크롤로 닿는다 */
