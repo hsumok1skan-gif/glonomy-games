@@ -142,7 +142,7 @@
     if (el.id === 'sheet-kid' && !V.kidEdit) saveKidDraft();   // R-114 ✕·바깥·Esc·끌어내리기·뒤로가기로 닫아도 다음에 이어서
     UI.closeSheet(el.id);
     if (el.id === 'ov-confirm') confirmFn = null;
-    if (el.id === 'sheet-bag') UI.hideBubble();
+    if (el.id === 'sheet-bag') { UI.hideBubble(); UI.showBsMenu(false); }
     // ✕·바깥 누르기·Esc·끌어내리기로 닫으면 이 시트가 쌓은 기록 한 칸을 지운다 (맨 위 기록이 이 시트일 때만)
     if (!popClosing) {
       try {
@@ -848,6 +848,12 @@
     clearTimeout(pageTimer);
     clearTimeout(sinkTimer);
     var k = bagKey(), name = btn.getAttribute('data-name');
+    // R-140 늘 가방에 있는 물건은 이미 챙긴 것: 눌러도 빼지 않고 길게 눌러 바꾸라고만 알린다
+    if (Logic.isAlways(S, name)) {
+      UI.toast(V.kidMode ? name + '은(는) 늘 가방에 있어요' : name + '은(는) 늘 가방에 있어요. 길게 누르면 바꿀 수 있어요');
+      haptic(6);
+      return;
+    }
     var ck = Logic.checkKey(kid.id, k);
     var list = S.checks[ck] || (S.checks[ck] = []);
     var wasNight = Logic.nightDone(S, kid, Logic.buildBag(S, kid, k));
@@ -1158,6 +1164,29 @@
     var it = Logic.buildBag(S, curKid(), bagKey()).items.filter(function (x) { return x.name === name; })[0];
     changeStay(function () { S.stay.push(n); },
       n + (it && it.group === 'note' ? '은(는) 늘 학교에 둬요. 이날은 알림장에 있어 남아요' : '은(는) 늘 학교에 둬요'));
+  }
+  // R-140 길게 누른 칸의 '늘 가방에 있어요'/'매일 확인할래요': 그 물건을 늘 가방 목록(S.always)에 넣거나 뺀다 (모든 날에).
+  // 늘 가방 물건은 누르지 않아도 챙긴 것으로 센다(Logic.progress·nightDone·snapshot). 그래서 다 챙기게 되면 completeBag
+  function alwaysToggle(name) {
+    var kid = curKid();
+    if (!kid || V.kidMode || !name) return;
+    rememberUndo();
+    if (!Array.isArray(S.always)) S.always = [];
+    var n = Logic.norm(name), key = n.toLowerCase();
+    var before = S.always.length;
+    S.always = S.always.filter(function (m) { return Logic.norm(m).toLowerCase() !== key; });
+    var on = S.always.length === before;
+    if (on) S.always.push(n);
+    var k = bagKey();
+    refreshHistory(kid, k);
+    save();
+    UI.hideBubble();
+    var bag = Logic.buildBag(S, kid, k);
+    if (UI.isOpen('sheet-bag')) UI.renderBagSheet(S, V, kid, bag);
+    renderAll();
+    UI.toast(on ? n + '은(는) 늘 가방에 있어요. 누르지 않아도 챙긴 것으로 세요' : n + '은(는) 매일 확인해요', true);
+    var pr = Logic.progress(S, kid, bag);
+    if (on && ((pr.total && pr.done === pr.total) || Logic.nightDone(S, kid, bag))) completeBag(kid, k);
   }
   // R-110 길게 누른 칸의 '꾸러미에서 빼기': 그날 그 물건을 넣은 수업·방과후 꾸러미(buildBag 의 sources 에 이름이 든 것)에서
   // 그 물건을 아예 지운다. 다음 날부터 그 꾸러미 날에도 나오지 않는다. 묻고 나서 하고, 되돌리기 토스트를 띄운다
@@ -2825,8 +2854,13 @@
   }
 
   // ---- 예시: 하윤이(2학년) 시간표·방과후·알림장, 지난 학교 가는 날 기록 ----
-  function addSample() {
-    if (S.kids.some(function (k) { return k.sample; })) return UI.toast('예시가 이미 들어 있어요');
+  // R-141 quiet: 알림을 띄우지 않고 띄울 알림 글을 돌려준다. 부른 쪽이 가방 시트·둘러보기를 연 뒤에 sampleToast 로 띄워
+  // 알림이 막 열린 시트의 '모두 ✓'·쪽 점을 가리지 않게 한다(ui.js toast 가 열린 시트 위로 비켜 선다)
+  function addSample(quiet) {
+    if (S.kids.some(function (k) { return k.sample; })) {
+      if (quiet) return '예시가 이미 들어 있어요';
+      return UI.toast('예시가 이미 들어 있어요');
+    }
     rememberUndo();
     fillSample(S);
     S.settings.welcomed = true;
@@ -2835,7 +2869,12 @@
     renderAll();
     go('bag');
     UI.closeSheet('sheet-backup');
+    if (quiet) return 'added';
     UI.toast('예시를 넣었어요', true);
+  }
+  function sampleToast(r) {
+    if (r === 'added') UI.toast('예시를 넣었어요', true);
+    else if (r) UI.toast(r);
   }
   // ---- 첫 둘러보기 (처음 안내의 '예시로 둘러보기' 뒤, 또는 '시작하기'로 넣은 아이의 첫 가방에서 한 번, 4걸음) ----
   // 건너뛰기·마지막 걸음·Esc 모두 tourSeen 을 저장해 다시 띄우지 않는다
@@ -3078,6 +3117,7 @@
     'carry-check': carryCheck,
     'bag-done': bagDone,
     'bag-handoff': bagHandoff,
+    'bs-more': function () { UI.showBsMenu(!UI.bsMenuOpen(), true); },   // R-139 가방 시트 아래 줄 ⋯ 메뉴
     'skip-item': function (b) { skipItem(b.getAttribute('data-name')); },
     'note-delivered': function (b) { noteDelivered(b.getAttribute('data-name'), (b.getAttribute('data-notes') || '').split(',')); },
     'morning-toggle': function (b) { morningToggle(b.getAttribute('data-name')); },
@@ -3087,6 +3127,7 @@
     'tpl-paste-open': tplPasteOpen,
     'tpl-paste': tplPaste,
     'stay-toggle': function (b) { stayToggle(b.getAttribute('data-name')); },
+    'always-toggle': function (b) { alwaysToggle(b.getAttribute('data-name')); },
     'place-edit': function (b) { placeEdit(b.getAttribute('data-name')); },
     'place-save': function (b) { placeSave(b.getAttribute('data-name')); },
     'stay-textbooks': stayTextbooks,
@@ -3327,9 +3368,11 @@
     'undo': doUndo,
     'welcome-start': function () { S.settings.welcomed = true; save(); UI.closeSheet('ov-welcome'); UI.welcomeDemo(false); stopWelcome(); openKid(null); },
     'welcome-sample': function () {
-      S.settings.welcomed = true; UI.closeSheet('ov-welcome'); UI.welcomeDemo(false); stopWelcome(); addSample();
+      S.settings.welcomed = true; UI.closeSheet('ov-welcome'); UI.welcomeDemo(false); stopWelcome();
+      var r = addSample(true);
       // 처음 한 번: 하윤이 가방 화면의 네 곳을 차례로 짚어 준다
       if (S.settings.tourSeen === false) { V.tour = 0; if (!tourSync(UI.showTour(0))) endTour(); else setTimeout(placeTour, 300); }
+      sampleToast(r);   // R-141 둘러보기를 시작한 뒤에 알림
     },
     // R-138 처음 안내 미리보기 장을 누르면 예시로 그 화면을 연다: 0 가방 · 1 가방 챙기기(가방 시트) · 2 시간표
     'welcome-shot': function (b) {
@@ -3337,14 +3380,16 @@
       stopWelcome(); UI.closeSheet('ov-welcome'); UI.welcomeDemo(false);
       S.settings.welcomed = true;
       var sk = S.kids.filter(function (k) { return k.sample; })[0];
+      var r = null;
       if (sk) { S.cur = sk.id; V.offset = 0; save(); renderAll(); }   // 예시 아이가 이미 있으면 그 아이로 바꾼다
-      else addSample();
+      else r = addSample(true);
       if (n === 2) go('week');
       else {
         go('bag');
         if (n === 1) openBag();
         else if (S.settings.tourSeen === false) { V.tour = 0; if (!tourSync(UI.showTour(0))) endTour(); else setTimeout(placeTour, 300); }
       }
+      sampleToast(r);   // R-141 가방 시트·둘러보기를 연 뒤에 알림 (열린 시트가 있으면 그 '모두 ✓' 줄 위로)
     },
     'welcome-join': openJoin,
     'welcome-try': welcomeTry,
@@ -3360,7 +3405,7 @@
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
     'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-term': 'termNew', 'week-term': 'kid', 'week-term-del': 'kid', 'form-after': 'after', 'form-event': 'kid',
-    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'bag-handoff': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-who-set': 'homeWho', 'rule-suggest-add': 'kid', 'rule-suggest-no': 'kid',
+    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'bag-handoff': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'always-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-who-set': 'homeWho', 'rule-suggest-add': 'kid', 'rule-suggest-no': 'kid',
     'teach-add': 'teach', 'teach-item-del': 'teach', 'form-teacher': 'teach', 'teach-share': 'teach', 'teach-copy': 'teach', 'teach-edit': 'teach', 'family-share': 'family', 'family-copy': 'family',
     'times-default': 'times', 'form-times': 'times', 'help-step': 'help', 'kid-after-pack': 'kidAfter', 'kid-after-day': 'kidAfter', 'kid-after-who': 'kidAfter',
     'kid-next': 'kidAfter', 'kid-back': 'kidAfter', 'kid-skip': 'kidAfter', 'kid-after-add': 'kidAfter', 'kid-after-remove': 'kidAfter',
@@ -3583,6 +3628,11 @@
       eatClick = false;
       if (e.detail !== 0) { e.preventDefault(); return; }
     }
+    // R-139 ⋯ 메뉴가 열려 있으면: 메뉴 칸은 메뉴를 닫고 그 동작을, ⋯ 는 아래 bs-more 가 닫고, 바깥 누름은 메뉴만 닫는다
+    if (UI.bsMenuOpen() && e.target.closest) {
+      if (e.target.closest('#bs-menu')) UI.showBsMenu(false);
+      else if (!e.target.closest('[data-act="bs-more"]')) { UI.showBsMenu(false); e.preventDefault(); return; }
+    }
     // 말풍선이 떠 있으면 바깥 누름은 말풍선만 닫는다
     if (UI.bubbleOpen() && !(e.target.closest && e.target.closest('#bubble'))) {
       UI.hideBubble();
@@ -3621,6 +3671,13 @@
   }
 
   function onKey(e) {
+    // R-139 ⋯ 메뉴: Esc 는 메뉴만 닫고 ⋯ 로, 위·아래·Home·End 로 칸 옮기기, Tab 은 닫고 그대로 넘어간다
+    if (UI.bsMenuOpen()) {
+      if (e.key === 'Escape') { UI.showBsMenu(false, true); e.preventDefault(); return; }
+      var mk = { ArrowDown: 1, ArrowUp: -1, Home: 'home', End: 'end' }[e.key];
+      if (mk) { e.preventDefault(); UI.stepBsMenu(mk); return; }
+      if (e.key === 'Tab') UI.showBsMenu(false);
+    }
     if (e.key === 'Escape') { if (UI.bubbleOpen()) { UI.hideBubble(); e.preventDefault(); return; } if (closeTop()) e.preventDefault(); return; }
     // 학년 칩 묶음(radiogroup): 방향 키로 옆 학년 고르기 (R-99)
     if (e.target && e.target.getAttribute && e.target.getAttribute('data-act') === 'kid-grade') {

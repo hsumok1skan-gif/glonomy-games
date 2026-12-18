@@ -380,6 +380,10 @@ body.reduce .check.coach { animation: none; box-shadow: 0 0 0 3px var(--accent);
 .bag-add-row[hidden] { display: none; }
 .bag-add-row .row input { flex: 1; min-width: 0; }
 .check .new-tag { position: absolute; top: 4px; left: 4px; z-index: 1; padding: 0 5px; border-radius: 999px; font-size: var(--t-1); font-weight: 800; line-height: 1.5; color: var(--on-accent); background: var(--accent); }
+/* R-140 늘 가방에 있는 물건: 누르지 않아도 챙긴 칸. 점선 테두리 + 왼쪽 아래 '✓ 늘' 도장 (:root 변수 색만) */
+.check.always { border-style: dashed; border-color: var(--ok); }
+.check.always .box { background: var(--ok); }
+.check .always-stamp { position: absolute; bottom: 4px; left: 4px; z-index: 1; padding: 0 5px; border-radius: 999px; font-size: var(--t-1); font-weight: 800; line-height: 1.5; color: var(--on-accent); background: var(--ok); transform: rotate(-8deg); }
 .bag-sheet.kid .check .nm { font-size: var(--t-3); }
 /* R-95 아이가 챙겨요 칸의 집 안 놓는 곳 (이름 아래 한 줄) */
 .check .place { font-size: var(--t-1); font-weight: 600; line-height: 1.2; color: var(--muted); max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -423,12 +427,23 @@ body.reduce .mouth, body.reduce .bag-lid { animation: none !important; }
 .bag-body .sheet-head h2 { font-size: var(--t-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kid-btn[aria-pressed="true"] { background: var(--gold); color: var(--on-accent); border-color: var(--gold); }
 .bag-sheet.kid .adult-only { display: none; }
-.bs-foot { flex: none; flex-wrap: wrap; gap: 6px; }   /* R-125 버튼이 셋이라 좁은 폭에서는 '오늘은 여기까지'가 아랫줄 오른쪽으로 내려간다 */
-.bs-foot .btn.small { padding: 6px 8px; }
-.bs-foot [data-act="bag-done"] { margin-left: auto; }
-.bs-carry { display: inline-flex; min-width: 0; }
+/* R-139 아래 줄은 늘 한 줄: '모두 ✓' · '어제 넣은 것' · ⋯ (이어서 챙기기 링크·오늘은 여기까지는 ⋯ 메뉴 안) */
+.bs-foot { flex: none; flex-wrap: nowrap; gap: 6px; position: relative; align-items: center; }
+.bs-foot .btn.small { padding: 6px 8px; flex: none; }
+.bs-foot > .spacer { flex: 1; min-width: 0; }
+.bs-foot > [data-act="bs-more"] { font-size: var(--t-3); font-weight: 700; }
+.bs-foot > [data-act="bs-more"][aria-expanded="true"] { background: var(--line); }
+.bs-carry { display: inline-flex; min-width: 0; flex: 0 1 auto; }
 .bs-carry:empty { display: none; }
-.bs-carry .carry-btn { white-space: nowrap; }
+.bs-carry .carry-btn { white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.bs-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 5; min-width: 190px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+.bs-menu:not([hidden]) { display: flex; flex-direction: column; gap: 2px; animation: bsMenuIn 0.14s ease-out; }
+.bs-menu[hidden] { display: none; }
+@keyframes bsMenuIn { 0% { opacity: 0; transform: translateY(6px); } 100% { opacity: 1; transform: none; } }
+body.reduce .bs-menu:not([hidden]) { animation: none; }
+.bs-menu .menu-item { min-height: 44px; padding: 8px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.bs-menu .menu-item:hover, .bs-menu .menu-item:focus-visible { background: var(--bg); }
+.bs-menu .menu-item:disabled { opacity: 0.45; cursor: default; }
 
 /* 길게 누르면 나오는 말풍선: 왜 필요한지 + 내일은 빼기 */
 .bubble { position: absolute; left: 12px; right: 12px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 12px; border-radius: 14px; background: var(--ink); color: var(--bg); box-shadow: 0 6px 20px var(--shadow-lift); animation: scrIn var(--dur) ease-out; }
@@ -515,7 +530,7 @@ body.reduce .dw-cell.stuck .stk { animation: none; }
 .kid-ava .stk-pic { width: 16px; height: 16px; }
 .kid-ava.big { width: 48px; height: 48px; border-width: 3px; align-self: flex-end; margin-left: -28px; }
 .kid-ava.big .stk-pic { width: 32px; height: 32px; }
-#bs-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#bs-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--t-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* R-139 */
 #bs-title > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bag-sheet.kid #bs-title .kid-ava { width: 34px; height: 34px; }
 .bag-sheet.kid #bs-title .kid-ava .stk-pic { width: 22px; height: 22px; }

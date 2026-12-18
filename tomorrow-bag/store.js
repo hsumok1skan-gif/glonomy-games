@@ -47,6 +47,7 @@ var Store = (function () {
       morning: ['물병', '도시락', '간식'],                   // 아침에 넣을 물건 (밤에는 남아도 다 챙긴 것으로 친다)
       wear: ['체육복'],                                      // 입고 갈 것 (가방에 넣지 않고 전날 밤 꺼내 둔다. 가방 시트 '입고 가요' 쪽)
       stay: [],                                              // 늘 학교에 두는 물건 (알림장에 적히지 않으면 가방에 넣지 않는다)
+      always: [],                                            // R-140 늘 가방에 들어 있는 물건 (필통·손수건처럼 꺼내지 않는 것. 누르지 않아도 챙긴 것으로 센다)
       buy: [],                                               // 며칠 뒤 준비물에서 고른 살 것 (복사해 장 보러 간다)
       places: {},                                            // R-95 물건마다 집 안 놓는 곳 { 'norm·소문자 이름': '거실 서랍' } (20자 이하)
       itemPics: {},                                          // R-112 물건마다 부모가 고른 칸 그림 { 'norm·소문자 이름': DATA.ICONS id }
@@ -127,6 +128,9 @@ var Store = (function () {
     d.wear = d.wear.filter(function (x) { return typeof x === 'string' && x.trim(); });
     if (!Array.isArray(d.stay)) d.stay = [];
     d.stay = d.stay.filter(function (x) { return typeof x === 'string' && x.trim(); });
+    // R-140 늘 가방에 있는 물건: 배열이 아니면 [], 글자가 아닌 값·빈 글은 거른다
+    if (!Array.isArray(d.always)) d.always = [];
+    d.always = d.always.filter(function (x) { return typeof x === 'string' && x.trim(); });
     if (!Array.isArray(d.buy)) d.buy = [];
     d.buy = d.buy.filter(function (x) { return typeof x === 'string' && x.trim(); });
     // R-131 다시 권하지 않을 요일 규칙 제안: 배열이 아니면 [], '1~5|이름' 꼴 글만 남긴다

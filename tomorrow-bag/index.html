@@ -79,8 +79,12 @@
         <button class="btn small" type="button" data-act="check-all">모두 ✓</button>
         <span id="bs-carry" class="bs-carry"></span>
         <span class="spacer"></span>
-        <button class="btn small adult-only" type="button" data-act="bag-handoff">이어서 챙기기 링크</button>
-        <button class="btn small" type="button" data-act="bag-done">오늘은 여기까지</button>
+        <button class="icon-btn" type="button" data-act="bs-more" aria-haspopup="menu" aria-expanded="false" aria-controls="bs-menu" aria-label="더 보기">⋯</button>
+        <!-- R-139 늘 보이는 버튼은 '모두 ✓'·'어제 넣은 것' 둘뿐, 나머지는 ⋯ 메뉴 안 -->
+        <div id="bs-menu" class="bs-menu" role="menu" aria-label="가방 더 보기" hidden>
+          <button class="menu-item" type="button" role="menuitem" tabindex="-1" data-act="bag-handoff">이어서 챙기기 링크</button>
+          <button class="menu-item" type="button" role="menuitem" tabindex="-1" data-act="bag-done">오늘은 여기까지</button>
+        </div>
       </div>
     </div>
     <div id="bubble" class="bubble" role="status" hidden></div>

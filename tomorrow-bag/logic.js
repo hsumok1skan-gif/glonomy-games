@@ -437,6 +437,7 @@ var Logic = (function () {
       it.morning = isMorning(state, it.name);   // 가방 시트에서 '아침' 쪽으로 모은다
       it.wear = isWear(state, it.name);         // 입고 갈 것: 가방 시트에서 '입고 가요' 쪽으로 모은다
       it.stay = isStay(state, it.name);         // 알림장으로 남은 물건이면 말풍선에서 되돌릴 수 있게
+      it.always = isAlways(state, it.name);     // R-140 늘 가방에 있는 물건: 누르지 않아도 챙긴 것으로 센다
     });
     return { date: k, items: order, periods: periods, changedP: changedP, pickups: pickups, school: school, breakDay: brk };
   }
@@ -664,14 +665,14 @@ var Logic = (function () {
     var had = {};
     ((state.checks || {})[checkKey(kid.id, prevK)] || []).forEach(function (x) { had[norm(x).toLowerCase()] = true; });
     return buildBag(state, kid, k).items.filter(function (it) {
-      return had[norm(it.name).toLowerCase()] && !isMorning(state, it.name);
+      return had[norm(it.name).toLowerCase()] && !isMorning(state, it.name) && !it.always;   // R-140 늘 가방 물건은 이미 챙긴 것
     }).map(function (it) { return it.name; });
   }
 
   function progress(state, kid, bag) {
     var done = state.checks[checkKey(kid.id, bag.date)] || [];
     var n = 0;
-    bag.items.forEach(function (it) { if (done.indexOf(it.name) >= 0) n++; });
+    bag.items.forEach(function (it) { if (it.always || done.indexOf(it.name) >= 0) n++; });
     return { done: n, total: bag.items.length, pct: bag.items.length ? Math.round(n * 100 / bag.items.length) : 0 };
   }
 
@@ -705,20 +706,27 @@ var Logic = (function () {
     return (state.stay || []).some(function (m) { return norm(m).toLowerCase() === key; });
   }
 
+  // R-140 늘 가방에 들어 있는 물건인지(필통·손수건처럼 꺼내지 않는 것): 이름을 다듬어 소문자로 비교한다
+  function isAlways(state, name) {
+    var key = norm(name).toLowerCase();
+    return (state.always || []).some(function (m) { return norm(m).toLowerCase() === key; });
+  }
+
   // 밤에 챙길 것(아침 물건을 뺀 나머지)이 하나 이상 있고 모두 챙겼으면 true — 아침 물건은 남아도 다 챙긴 것으로 친다
   function nightDone(state, kid, bag) {
     if (!kid || !bag.items.length) return false;
     var done = state.checks[checkKey(kid.id, bag.date)] || [];
     var night = bag.items.filter(function (it) { return !isMorning(state, it.name); });
-    return night.length > 0 && night.every(function (it) { return done.indexOf(it.name) >= 0; });
+    return night.length > 0 && night.every(function (it) { return it.always || done.indexOf(it.name) >= 0; });
   }
 
   // 그날 가방을 기록 한 줄로 (챙기지 않은 아침 물건은 아침에 넣으니 덜 챙긴 것으로 세지 않는다)
   function snapshot(state, kid, k) {
     var bag = buildBag(state, kid, k);
     var done = state.checks[checkKey(kid.id, k)] || [];
-    var items = bag.items.filter(function (it) { return done.indexOf(it.name) >= 0 || !isMorning(state, it.name); });
-    var missed = items.filter(function (it) { return done.indexOf(it.name) < 0; }).map(function (it) { return it.name; });
+    var items = bag.items.filter(function (it) { return it.always || done.indexOf(it.name) >= 0 || !isMorning(state, it.name); });
+    // R-140 늘 가방에 있는 물건은 누르지 않았어도 챙긴 것으로 센다
+    var missed = items.filter(function (it) { return !it.always && done.indexOf(it.name) < 0; }).map(function (it) { return it.name; });
     return { kid: kid.id, date: k, total: items.length, done: items.length - missed.length, missed: missed };
   }
 
@@ -1492,6 +1500,16 @@ var Logic = (function () {
     eq('알림장 물건 그림', bag.items[0].icon, '📝');
     eq('진행 고리', progress(st, kid, bag).pct, 29); // 2/7 = 28.6% → 29
     eq('물병 그림', bottle ? bottle.pic : '', 'bottle');
+    // 4-1a) R-140 늘 가방에 있는 물건: always ['필통'] 이면 누르지 않아도 챙긴 것 → 3/7(43%), 빼면 다시 2/7
+    st.always = [' 필통 '];
+    var abag = buildBag(st, kid, '2026-10-26');
+    var ap = progress(st, kid, abag);
+    eq('늘 가방 필통 isAlways', isAlways(st, '필통'), true);
+    eq('늘 가방 필통 있으면 진행 3/7', ap.done + '/' + ap.total + ' ' + ap.pct, '3/7 43');
+    st.always = [];
+    var ap0 = progress(st, kid, buildBag(st, kid, '2026-10-26'));
+    eq('늘 가방에서 빼면 진행 2/7', ap0.done + '/' + ap0.total, '2/7');
+    delete st.always;
     // 4-1b) R-110 '꾸러미에서 빼기': 꾸러미 items 에서 아예 지운다 (st 는 그대로 두고 사본으로)
     var pst = JSON.parse(JSON.stringify(st));
     pst.packs.forEach(function (p) { p.kind = p.id === 'C' ? 'acad' : 'subj'; });
@@ -2231,7 +2249,7 @@ var Logic = (function () {
     isSchoolDay: isSchoolDay, nextSchoolDay: nextSchoolDay, prevSchoolDay: prevSchoolDay, bagDate: bagDate,
     isBagDay: isBagDay, nextBagDay: nextBagDay, prevBagDay: prevBagDay, weekFor: weekFor, termWeek: termWeek, nextWeekFrom: nextWeekFrom,
     label: label, shortLabel: shortLabel, relLabel: relLabel, dayLabel: dayLabel, shortDay: shortDay, nameI: nameI,
-    buildBag: buildBag, itemPacks: itemPacks, packItemOut: packItemOut, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, dismissal: dismissal, HOME_NAME: HOME_NAME, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
+    buildBag: buildBag, itemPacks: itemPacks, packItemOut: packItemOut, ruleOn: ruleOn, pickupWeek: pickupWeek, pickupConflicts: pickupConflicts, dismissal: dismissal, HOME_NAME: HOME_NAME, pickupLine: pickupLine, pickupWeekText: pickupWeekText, NO_WHO: NO_WHO, bagDiff: bagDiff, weekBags: weekBags, washPlan: washPlan, homeItems: homeItems, carryOver: carryOver, progress: progress, isMorning: isMorning, isWear: isWear, isStay: isStay, isAlways: isAlways, nightDone: nightDone, snapshot: snapshot, closePast: closePast, checkKey: checkKey,
     iconFor: iconFor, picFor: picFor, picKey: picKey, isIconId: isIconId, stickerFor: stickerFor, monthStickers: monthStickers, stickerBook: stickerBook, stickerChoices: stickerChoices, stickerOf: stickerOf, validStk: validStk, stickerDay: stickerDay, goalProgress: goalProgress, streak: streak, findSupplies: findSupplies, supplyUsage: supplyUsage, MINE_CAT: MINE_CAT, parseNoteText: parseNoteText,
     missCounts: missCounts, upcoming: upcoming, buyText: buyText,setupSteps: setupSteps, gradeWeek: gradeWeek, parseWeekText: parseWeekText, defaultTimes: defaultTimes, periodTimes: periodTimes, checkTimes: checkTimes, lunchAfter: lunchAfter, nowPeriod: nowPeriod, periodDone: periodDone, MAX_P: MAX_P, shareText: shareText, doneText: doneText, teacherPack: teacherPack, teacherUnpack: teacherUnpack, mergeTeacher: mergeTeacher, familyPack: familyPack, familyUnpack: familyUnpack, mergeFamily: mergeFamily, bagStatePack: bagStatePack, bagStateUnpack: bagStateUnpack, mergeBagState: mergeBagState, remindIcs: remindIcs, backupDue: backupDue, exportAge: exportAge, selfTest: selfTest, findPack: findPack, norm: norm, splitQty: splitQty,
     GROUPS: GROUPS, GROUP_NAME: GROUP_NAME

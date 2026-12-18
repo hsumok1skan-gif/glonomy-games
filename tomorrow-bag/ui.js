@@ -134,16 +134,42 @@ var UI = (function () {
   // ---- 알림 ----
   var toastTimer = null;
   // undo: true 면 '되돌리기', 'draft' 면 R-114 아이 넣기 '처음부터' 버튼
+  // R-141 알림 자리: 맨 위 열린 창이 .sheet 를 가진 시트면 그 시트의 .bs-foot(없거나 안 보이면 .sheet) 윗변보다 8px 위에 띄운다.
+  // 열린 시트가 없으면 style.bottom 을 비워 CSS 기본값(.toast bottom: 92px)으로 둔다.
+  function toastTop() {
+    var on = openSheets();
+    if (!on.length) return null;
+    var sh = on[on.length - 1].querySelector('.sheet');
+    if (!sh) return null;
+    var foot = sh.querySelector('.bs-foot');
+    var r = foot ? foot.getBoundingClientRect() : null;
+    if (!r || (!r.width && !r.height)) r = sh.getBoundingClientRect();   // adult-only 로 숨은 줄이면 시트 윗변
+    return r.top;
+  }
+  function placeToast() {
+    var t = $('toast');
+    if (!t) return;
+    var top = toastTop();
+    var h = window.innerHeight || document.documentElement.clientHeight;
+    if (top === null) { t.style.bottom = ''; return; }
+    t.style.bottom = Math.max(8, Math.round(h - Math.min(top, h) + 8)) + 'px';
+  }
+  var toastPlaceTimer = null;
   function toast(msg, undo) {
     $('toast-msg').textContent = msg;
     $('toast-undo').style.display = undo && undo !== 'draft' ? '' : 'none';
     var dr = $('toast-draft');
     if (dr) dr.style.display = undo === 'draft' ? '' : 'none';
+    placeToast();
+    // 시트가 막 열리는 중이면(아래에서 올라오는 움직임) 움직임이 끝난 뒤 한 번 더 잰다
+    clearTimeout(toastPlaceTimer);
+    toastPlaceTimer = setTimeout(placeToast, 260);
     transit($('toast'), true);
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { transit($('toast'), false); }, undo ? 5000 : 2200);
   }
   function hideToast() { transit($('toast'), false); }
+  window.addEventListener('resize', function () { var t = $('toast'); if (t && t.classList.contains('on')) placeToast(); });
 
   // 잘못된 입력: 입력란을 흔들고 이유를 바로 아래에
   function fieldErr(inputId, errId, msg) {
@@ -307,6 +333,8 @@ var UI = (function () {
     var by = {};
     bag.items.forEach(function (it) { by[it.name] = it.pic; });
     var out = [];
+    // R-140 늘 가방에 있는 물건은 처음부터 가방 그림 안에 있다
+    bag.items.forEach(function (it) { if (it.always && done.indexOf(it.name) < 0 && it.pic) out.push(it.pic); });
     done.forEach(function (n) { if (by[n]) out.push(by[n]); });
     return out.slice(-BAG_SLOTS.length);
   }
@@ -456,7 +484,7 @@ var UI = (function () {
   function morningLeft(S, kid, bag) {
     if (!Logic.nightDone(S, kid, bag)) return [];
     var done = S.checks[Logic.checkKey(kid.id, bag.date)] || [];
-    return bag.items.filter(function (it) { return done.indexOf(it.name) < 0; });
+    return bag.items.filter(function (it) { return !it.always && done.indexOf(it.name) < 0; });   // R-140 늘 가방 물건은 남은 것이 아니다
   }
   // 가방 화면 #extra-line 안의 아침 물건 묶음: 칩을 누르면 가방 시트 칸과 같은 toggleCheck 로 챙긴다
   function morningRowHTML(list) {
@@ -820,8 +848,11 @@ var UI = (function () {
   // place: R-95 아이가 챙겨요일 때만 넘어오는 집 안 놓는 곳 (있으면 이름 아래 작은 줄 + 읽기 이름에 붙인다)
   function cellHTML(it, on, isNew, i, place) {
     var q = it.qty > 1 ? it.qty : 0;
-    return '<button class="check' + (on ? ' done' : '') + '"' + idxAttr(i) + ' type="button" data-act="check" data-g="' + pageGroup(it) + '" data-name="' + esc(it.name) + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + (q ? ' ' + q + '개' : '') + (it.wear ? ', 입고 갈 것 (꺼내 두기)' : '') + (isNew ? ', 어제 없던 물건' : '') + (place ? ', 놓는 곳 ' + esc(place) : '') + '">' +
+    var al = !!it.always;   // R-140 늘 가방에 있는 물건: 늘 챙긴 칸 + ✓ 도장
+    if (al) on = true;
+    return '<button class="check' + (on ? ' done' : '') + (al ? ' always' : '') + '"' + idxAttr(i) + ' type="button" data-act="check" data-g="' + pageGroup(it) + '" data-name="' + esc(it.name) + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + (q ? ' ' + q + '개' : '') + (al ? ', 늘 가방에 있음' : '') + (it.wear ? ', 입고 갈 것 (꺼내 두기)' : '') + (isNew ? ', 어제 없던 물건' : '') + (place ? ', 놓는 곳 ' + esc(place) : '') + '">' +
       (isNew ? '<span class="new-tag" aria-hidden="true">새로</span>' : '') +
+      (al ? '<span class="always-stamp" aria-hidden="true">✓ 늘</span>' : '') +
       '<span class="it-ic">' + itemPic(it) + '</span><span class="nm">' + esc(it.name) + (q ? ' <span class="qty" aria-hidden="true">×' + q + '</span>' : '') + '</span>' +
       (place ? '<span class="place" aria-hidden="true">📍 ' + esc(place) + '</span>' : '') +
       '<span class="box" aria-hidden="true">✓</span></button>';
@@ -871,19 +902,21 @@ var UI = (function () {
       var g = pageGroup(it);
       var c = cnt[g] || (cnt[g] = { d: 0, t: 0 });
       c.t++;
-      if (done.indexOf(it.name) >= 0) c.d++;
+      if (it.always || done.indexOf(it.name) >= 0) c.d++;   // R-140 늘 가방 물건은 챙긴 것
     });
     return cnt;
   }
   function renderBagSheet(S, V, kid, bag) {
     var sheet = $('sheet-bag').querySelector('.bag-sheet');
     var done = S.checks[Logic.checkKey(kid.id, bag.date)] || [];
+    // R-140 늘 가방에 있는 물건(it.always)은 누르지 않아도 챙긴 칸으로 그리고 센다
+    done = done.concat(bag.items.filter(function (it) { return it.always && done.indexOf(it.name) < 0; }).map(function (it) { return it.name; }));
     var pr = Logic.progress(S, kid, bag);
     sheet.classList.toggle('kid', !!V.kidMode);
     sheet.classList.toggle('closed', pr.total > 0 && pr.done >= pr.total);
     // R-106 덮개·몸통 테두리를 이 아이 가방 색으로 (끌어 닫는 중의 transform 은 건드리지 않게 --bag 만 바꾼다)
     sheet.style.setProperty('--bag', 'var(' + bagColorOf(kid) + ')');
-    $('bs-title').innerHTML = kidAvaHTML(kid) + '<span>' + esc(Logic.nameI(kid.name) + ' ' + Logic.dayLabel(bag.date) + ' 가방') + '</span>';
+    $('bs-title').innerHTML = kidAvaHTML(kid) + '<span>' + esc(Logic.nameI(kid.name) + ' ' + Logic.shortLabel(bag.date)) + '</span>';   // R-139 '하윤이 12/21(월)' 짧게 (잘리지 않게)
     // 아이가 둘 이상이면 시트를 닫지 않고 아이를 바꾸는 칩 줄 (아이가 챙겨요 중에는 .adult-only 로 숨는다)
     var bh = '';
     if (S.kids.length >= 2) S.kids.forEach(function (o) {
@@ -947,6 +980,9 @@ var UI = (function () {
     if (ca) ca.disabled = !bag.items.length || pr.done >= pr.total;
     var bd = sheet.querySelector('[data-act="bag-done"]');
     if (bd) bd.disabled = !bag.items.length;
+    var bm = sheet.querySelector('[data-act="bs-more"]');
+    if (bm) bm.disabled = !bag.items.length;   // 메뉴 두 동작 모두 물건이 있어야 뜻이 있다
+    showBsMenu(false);
     renderCarry(S, kid, bag, done);
     hideBubble();
   }
@@ -960,6 +996,30 @@ var UI = (function () {
     if (!box) return;
     var n = carryLeft(S, kid, bag, done).length;
     box.innerHTML = n ? '<button class="btn small carry-btn" type="button" data-act="carry-check" aria-label="어제 가방에 넣은 물건 ' + n + '개를 그대로 챙김으로 표시">어제 넣은 것 그대로 ' + n + '개</button>' : '';
+  }
+  // R-139 가방 시트 아래 줄 ⋯ 메뉴 (이어서 챙기기 링크 · 오늘은 여기까지). focus: 열 때 첫 칸 / 닫을 때 ⋯ 로 돌려보낼지
+  function bsMenuOpen() { var m = $('bs-menu'); return !!m && !m.hidden; }
+  function showBsMenu(on, focus) {
+    var m = $('bs-menu'), b = document.querySelector('#sheet-bag [data-act="bs-more"]');
+    if (!m || !b) return;
+    on = !!on;
+    if (!on && m.hidden) return;
+    m.hidden = !on;
+    b.setAttribute('aria-expanded', String(on));
+    if (on && focus) { var f = bsMenuItems()[0]; if (f) f.focus(); }
+    if (!on && focus) b.focus();
+  }
+  function bsMenuItems() {
+    var m = $('bs-menu');
+    return m ? Array.prototype.filter.call(m.querySelectorAll('[role="menuitem"]'), function (x) { return !x.disabled; }) : [];
+  }
+  // 메뉴 안에서 위·아래 키로 옮긴다 (Home/End 는 처음·끝)
+  function stepBsMenu(d) {
+    var list = bsMenuItems();
+    if (!list.length) return;
+    var i = list.indexOf(document.activeElement);
+    var n = d === 'home' ? 0 : d === 'end' ? list.length - 1 : (i < 0 ? 0 : (i + d + list.length) % list.length);
+    list[n].focus();
   }
   function cellByName(name) {
     var all = document.querySelectorAll('#sheet-bag .check');
@@ -1172,6 +1232,8 @@ var UI = (function () {
         '<button class="btn small" type="button" data-act="morning-toggle" data-name="' + esc(it.name) + '">' + (it.morning ? '밤에 넣기' : '아침에 넣기') + '</button>' +
         '<button class="btn small" type="button" data-act="wear-toggle" data-name="' + esc(it.name) + '">' + (it.wear ? '가방에 넣어요' : '입고 가요') + '</button>' +
         '<button class="btn small" type="button" data-act="stay-toggle" data-name="' + esc(it.name) + '">' + (it.stay ? '학교에 두지 않아요' : '늘 학교에 둬요') + '</button>' +
+        // R-140 늘 가방에 들어 있는 물건(필통·손수건): 누르지 않아도 챙긴 것으로 센다
+        '<button class="btn small" type="button" data-act="always-toggle" data-name="' + esc(it.name) + '" aria-pressed="' + !!it.always + '">' + (it.always ? '매일 확인할래요' : '늘 가방에 있어요') + '</button>' +
         '<button class="btn small" type="button" data-act="place-edit" data-name="' + esc(it.name) + '">놓는 곳</button>' +
         '<button class="btn small" type="button" data-act="buy-mark" data-name="' + esc(it.name) + '" aria-pressed="' + !!bought + '">' + (bought ? '살 것에서 빼기' : '다 떨어졌어요') + '</button>' +
         // R-110 수업·방과후 꾸러미에서 온 물건이면 그 꾸러미에서 아예 뺀다 (다음부터 안 나온다)
@@ -2298,7 +2360,7 @@ var UI = (function () {
       ['.grid .check.done', '✓ 는 챙긴 물건'],
       ['.grid .check:nth-child(6)', '길게 누르면 왜 필요한지'],
       ['.dots', '옆으로 밀어 다음 쪽'],
-      ['.bs-foot', '모두 ✓ · 오늘은 여기까지']] },
+      ['.bs-foot', '모두 ✓ · ⋯ 에 오늘은 여기까지']] },
     { title: '시간표', notes: [
       ['.week .hd', '월~금 요일'],
       ['.week .pn', '교시와 그 교시 시간'],
@@ -2634,6 +2696,7 @@ var UI = (function () {
 
   return {
     showTour: showTour, hideTour: hideTour, tourOpen: tourOpen, TOUR_N: TOUR_N,
+    showBsMenu: showBsMenu, bsMenuOpen: bsMenuOpen, stepBsMenu: stepBsMenu,
     $: $, esc: esc, stripFade: stripFade, fadeIn: fadeIn, setTabBadge: setTabBadge, packPic: packPic, packPicId: packPicId, renderPackPics: renderPackPics, MINI_PICS: MINI_PICS,transit: transit, show: show, placeTabInd: placeTabInd, openSheet: openSheet, closeSheet: closeSheet, openSheets: openSheets, isOpen: isOpen,
     toast: toast, hideToast: hideToast, fieldErr: fieldErr, clearErr: clearErr, flash: flash,
     setPage: setPage, welcomeDemo: welcomeDemo, renderWelcomeTry: renderWelcomeTry, tryProgress: tryProgress, TRY_PICS: TRY_PICS, setArt: setArt, setBagItems: setBagItems,renderKids: renderKids, renderKidAvatars: renderKidAvatars, renderKidGrades: renderKidGrades, renderKidBagColors: renderKidBagColors, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, showBagAdd: showBagAdd, pageOfCell: pageOfCell, fullestBagPage: fullestBagPage, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
