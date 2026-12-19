@@ -356,6 +356,9 @@ body.reduce .group-title.just-done::after { animation: none; display: none; }
 .check[data-g=daily] .it-ic { border-radius: 50%; background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 .check[data-g=morning] .it-ic { border-radius: 50%; background: var(--soft); color: var(--gold); }
 .check[data-g=wear] .it-ic { border-radius: 50%; background: var(--subsoft); color: var(--accent-deep); box-shadow: inset 0 0 0 1px var(--sub); }
+/* R-142 교과서·공책·책 칸: 그 교시 과목 색(--c, :root 변수만)으로 그림을 칠하고 아래에 과목 짧은 이름 */
+.check[data-subj] .it-ic { position: relative; color: var(--c); box-shadow: inset 0 0 0 2px var(--c); }
+.check .subj-tag { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); padding: 0 5px; border-radius: 999px; font-size: var(--t-1); font-weight: 800; line-height: 1.4; white-space: nowrap; color: var(--on-accent); background: var(--c); pointer-events: none; }
 .check.done .it-ic { opacity: 0.45; transform: scale(0.85); }
 /* 칸을 위로 튕겨 가방에 넣기 (R-82): 끄는 동안 그림이 손가락을 바로 따라오고 칸·쪽 밖으로 나와 보인다 */
 #sheet-bag .check:not(.out-cell):not(.add-cell) { touch-action: none; }
@@ -427,6 +430,42 @@ body.reduce .mouth, body.reduce .bag-lid { animation: none !important; }
 .bag-body .sheet-head h2 { font-size: var(--t-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kid-btn[aria-pressed="true"] { background: var(--gold); color: var(--on-accent); border-color: var(--gold); }
 .bag-sheet.kid .adult-only { display: none; }
+/* R-143 아이가 챙겨요 하나씩: 물건 하나만 크게 + '넣었어요' */
+.kid-one-chip { flex: none; min-height: 44px; }
+.kid-one-chip[aria-pressed="true"] { background: var(--sub); color: var(--on-accent); border-color: var(--sub); }
+.kid-one { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 4px 0; }
+.kid-one-card { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.kid-one-pic { display: grid; place-items: center; box-sizing: border-box; width: min(44vw, 180px); min-width: 120px; aspect-ratio: 1; padding: 14%; border-radius: 50%; background: var(--soft); color: var(--accent-deep); }
+.kid-one-pic .pic { width: 100%; height: 100%; }
+.kid-one-pic[data-g=class] { background: var(--subsoft); color: var(--sub); }
+.kid-one-pic[data-g=after], .kid-one-pic[data-g=sub] { background: var(--line); color: var(--violet); }
+.kid-one-pic[data-g=daily] { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 2px var(--line); }
+.kid-one-pic[data-g=wear] { background: var(--subsoft); color: var(--accent-deep); }
+.kid-one-pic.pop { animation: kidOnePop 0.35s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes kidOnePop { 0% { transform: scale(1); } 50% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.kid-one-all { font-size: var(--t-6); font-weight: 800; color: var(--ok); }
+.kid-one-name { font-size: var(--t-5); font-weight: 800; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.kid-one-place { font-size: var(--t-3); color: var(--muted, var(--ink)); }
+.kid-one-left { font-size: var(--t-3); font-weight: 700; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
+.kid-one-in { min-height: 56px; font-size: var(--t-4); }
+.kid-one-card.kid-one-next { animation: kidOneIn 0.3s ease-out; }
+@keyframes kidOneIn { 0% { opacity: 0; transform: translateX(24px) scale(0.92); } 100% { opacity: 1; transform: translateX(0) scale(1); } }
+body.reduce .kid-one-card.kid-one-next, body.reduce .kid-one-pic.pop { animation: none; }
+@media (prefers-reduced-motion: reduce) { .kid-one-card.kid-one-next, .kid-one-pic.pop { animation: none; } }
+/* R-144 첫 가방에서 늘 넣어 두는 것 고르기: #bs-band 바로 아래 한 줄 (물음 · 칩 줄(옆으로 밀기) · 다 골랐어요) */
+.always-ask { flex: none; display: flex; align-items: center; gap: 6px; margin: 0 0 6px; padding: 4px 6px; border-radius: 14px; background: var(--subsoft); animation: aaIn 0.22s ease-out; }
+.always-ask .aa-q { flex: none; font-size: var(--t-1); font-weight: 700; color: var(--ink); white-space: nowrap; }
+.always-ask .aa-chips { flex: 1; min-width: 0; gap: 6px; }
+.always-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; font-size: var(--t-1); }
+.always-chip .aa-ic { display: inline-grid; place-items: center; width: 20px; height: 20px; color: var(--sub); }
+.always-chip .aa-ic .pic { width: 20px; height: 20px; }
+.always-chip.on { background: var(--ok); color: var(--on-accent); border-color: var(--ok); }
+.always-chip.on .aa-ic { color: inherit; }
+.always-chip:focus-visible, .always-ask .aa-done:focus-visible { outline: 3px solid var(--sub); outline-offset: 2px; }
+.always-ask .aa-done { flex: none; min-height: 44px; white-space: nowrap; }
+@keyframes aaIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.always-ask.no-in, body.reduce .always-ask { animation: none; }
+@media (prefers-reduced-motion: reduce) { .always-ask { animation: none; } }
 /* R-139 아래 줄은 늘 한 줄: '모두 ✓' · '어제 넣은 것' · ⋯ (이어서 챙기기 링크·오늘은 여기까지는 ⋯ 메뉴 안) */
 .bs-foot { flex: none; flex-wrap: nowrap; gap: 6px; position: relative; align-items: center; }
 .bs-foot .btn.small { padding: 6px 8px; flex: none; }

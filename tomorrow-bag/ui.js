@@ -846,14 +846,29 @@ var UI = (function () {
   // isNew: 어제 가방에 없던 물건이면 칸 왼쪽 위에 '새로'. data-g: 쪽마다 그림 바탕 색(style.css)
   // 수량이 2 이상이면 이름 옆에 '×n' (R-80: '휴지 심'·'휴지 심 2개' 를 한 칸으로 합치고 가장 큰 수를 보인다)
   // place: R-95 아이가 챙겨요일 때만 넘어오는 집 안 놓는 곳 (있으면 이름 아래 작은 줄 + 읽기 이름에 붙인다)
-  function cellHTML(it, on, isNew, i, place) {
+  // R-142 교과서·공책·책 칸의 과목: it.sources 의 'n교시 과목이름' 출처 가운데 처음 맞는 과목 꾸러미(S.packs, kind 'subj'). 없으면 null
+  var SUBJ_PICS = ['textbook', 'notebook', 'book'];
+  function subjPackOf(S, it) {
+    if (!S || !it || SUBJ_PICS.indexOf(it.pic) < 0 || !Array.isArray(it.sources)) return null;
+    var packs = S.packs || [];
+    for (var s = 0; s < it.sources.length; s++) {
+      var m = /^\d+교시 (.+)$/.exec(it.sources[s]);
+      if (!m) continue;
+      for (var p = 0; p < packs.length; p++) if (packs[p] && packs[p].kind === 'subj' && packs[p].name === m[1]) return packs[p];
+    }
+    return null;
+  }
+  function cellHTML(it, on, isNew, i, place, S) {
     var q = it.qty > 1 ? it.qty : 0;
     var al = !!it.always;   // R-140 늘 가방에 있는 물건: 늘 챙긴 칸 + ✓ 도장
     if (al) on = true;
-    return '<button class="check' + (on ? ' done' : '') + (al ? ' always' : '') + '"' + idxAttr(i) + ' type="button" data-act="check" data-g="' + pageGroup(it) + '" data-name="' + esc(it.name) + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + (q ? ' ' + q + '개' : '') + (al ? ', 늘 가방에 있음' : '') + (it.wear ? ', 입고 갈 것 (꺼내 두기)' : '') + (isNew ? ', 어제 없던 물건' : '') + (place ? ', 놓는 곳 ' + esc(place) : '') + '">' +
+    var pk = subjPackOf(S, it);   // R-142 과목 표시 + 과목 색 (--c)
+    var st = typeof i === 'number' ? '--i:' + Math.min(i, 11) : '';
+    if (pk) st += (st ? ';' : '') + '--c:var(' + cellColor(pk) + ')';
+    return '<button class="check' + (on ? ' done' : '') + (al ? ' always' : '') + '"' + (st ? ' style="' + st + '"' : '') + ' type="button" data-act="check" data-g="' + pageGroup(it) + '"' + (pk ? ' data-subj="' + esc(pk.id || pk.name) + '"' : '') + ' data-name="' + esc(it.name) + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + (q ? ' ' + q + '개' : '') + (pk ? ', ' + esc(pk.name) + ' 시간' : '') + (al ? ', 늘 가방에 있음' : '') + (it.wear ? ', 입고 갈 것 (꺼내 두기)' : '') + (isNew ? ', 어제 없던 물건' : '') + (place ? ', 놓는 곳 ' + esc(place) : '') + '">' +
       (isNew ? '<span class="new-tag" aria-hidden="true">새로</span>' : '') +
       (al ? '<span class="always-stamp" aria-hidden="true">✓ 늘</span>' : '') +
-      '<span class="it-ic">' + itemPic(it) + '</span><span class="nm">' + esc(it.name) + (q ? ' <span class="qty" aria-hidden="true">×' + q + '</span>' : '') + '</span>' +
+      '<span class="it-ic">' + itemPic(it) + (pk ? '<span class="subj-tag" aria-hidden="true">' + esc(UI.shortName(pk)) + '</span>' : '') + '</span><span class="nm">' + esc(it.name) + (q ? ' <span class="qty" aria-hidden="true">×' + q + '</span>' : '') + '</span>' +
       (place ? '<span class="place" aria-hidden="true">📍 ' + esc(place) + '</span>' : '') +
       '<span class="box" aria-hidden="true">✓</span></button>';
   }
@@ -960,11 +975,12 @@ var UI = (function () {
     if (!cur) $('bs-band').scrollLeft = 0;   // 다시 열면 띠도 첫 쪽 이름부터
     fadeSoon($('bs-band'));   // R-97 쪽 이름 띠·아이 바꾸기 줄 끝 흐림
     fadeSoon($('bs-kids'));
+    renderAlwaysAsk(S, V, bag);   // R-144 첫 가방에서 늘 넣어 두는 것 고르기 줄
     setBagProgress(pr, false);
     var html = pages.map(function (p) {
       return { g: p.g, html: '<div class="grid' + (V.kidMode ? ' c3' : '') + '">' + p.rows.map(function (r, j) {
         var name = r.it.name;
-        return p.g === 'out' ? outCellHTML(name, outDone.indexOf(name) >= 0, j) : cellHTML(r.it, done.indexOf(name) >= 0, diff.add.indexOf(name) >= 0, j, V.kidMode ? Logic.placeOf(S, name) : '');
+        return p.g === 'out' ? outCellHTML(name, outDone.indexOf(name) >= 0, j) : cellHTML(r.it, done.indexOf(name) >= 0, diff.add.indexOf(name) >= 0, j, V.kidMode ? Logic.placeOf(S, name) : '', S);
       }).join('') + (p.add ? addCellHTML(p.rows.length) : '') + '</div>' };
     });
     if (!html.length) html = [{ g: '', html: miniEmpty('bag', '챙길 물건이 없어요',{ act: 'note-new', label: '+ 알림장' }) }];
@@ -985,6 +1001,91 @@ var UI = (function () {
     showBsMenu(false);
     renderCarry(S, kid, bag, done);
     hideBubble();
+    renderKidOne(S, V, kid, bag);
+  }
+  // R-144 alwaysAsked 가 false 이고 아이가 챙겨요가 아니며 그날 group 'daily' 물건이 1개 이상이면 #bs-band 바로 아래에
+  // '늘 넣어 두는 것' 칩 한 줄(#always-ask)을 그린다. 아니면 지운다. 칩은 always-pick, 끝 버튼은 always-ask-done
+  function renderAlwaysAsk(S, V, bag) {
+    var old = $('always-ask');
+    var oldRow = old && old.querySelector('.aa-chips'), keepX = oldRow ? oldRow.scrollLeft : 0;   // 칩을 누를 때 다시 그려도 밀어 둔 자리 그대로
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    if (S.settings.alwaysAsked !== false || V.kidMode) return;
+    var seen = {}, daily = bag.items.filter(function (it) {
+      if (it.group !== 'daily' || seen[it.name]) return false;
+      seen[it.name] = true;
+      return true;
+    });
+    if (!daily.length) return;
+    var chips = daily.map(function (it) {
+      var on = Logic.isAlways(S, it.name);
+      return '<button class="chip always-chip' + (on ? ' on' : '') + '" type="button" data-act="always-pick" data-name="' + esc(it.name) + '" aria-pressed="' + on + '">' +
+        '<span class="aa-ic">' + itemPic(it) + '</span>' + esc(it.name) + '</button>';
+    }).join('');
+    var h = '<div id="always-ask" class="always-ask adult-only' + (old ? ' no-in' : '') + '" role="group" aria-label="늘 가방에 넣어 두는 것 고르기">' +
+      '<span class="aa-q">늘 넣어 둬요?</span>' +
+      '<div class="chips one-line aa-chips">' + chips + '</div>' +
+      '<button class="btn small aa-done" type="button" data-act="always-ask-done">다 골랐어요</button></div>';
+    var band = $('bs-band');
+    band.insertAdjacentHTML('afterend', h);
+    var row = $('always-ask').querySelector('.aa-chips');
+    if (row) { row.scrollLeft = keepX; fadeSoon(row); }
+  }
+  // R-143 아이가 챙겨요 하나씩: 읽어 주기는 app.js 의 speak 를 받아 쓴다 (UI.setSpeak)
+  var speakFn = null, kidOneLast = '';
+  function setSpeak(f) { speakFn = typeof f === 'function' ? f : null; }
+  // 하나씩 볼 물건: 늘 가방 물건(it.always)과 아침 물건(it.morning)을 빼고 bag.items 순서대로
+  function kidOneList(bag) {
+    return bag.items.filter(function (it) { return !it.always && !it.morning; });
+  }
+  // V.kidMode 이면 '하나씩'/'모두 보기' 칩을 보이고, V.kidOne 이면 #bs-pages 를 숨기고 #kid-one 에 아직 챙기지 않은 첫 물건을 크게 그린다
+  function renderKidOne(S, V, kid, bag) {
+    var box = $('kid-one'), chip = $('kid-one-toggle'), pages = $('bs-pages');
+    if (!box || !chip || !pages) return '';
+    var kidOn = !!V.kidMode, one = kidOn && !!V.kidOne;
+    chip.hidden = !kidOn;
+    chip.setAttribute('aria-pressed', String(one));
+    chip.textContent = one ? '모두 보기' : '하나씩';
+    chip.setAttribute('aria-label', one ? '물건 칸 모두 보기' : '물건 하나씩 크게 보기');
+    pages.hidden = one;
+    box.hidden = !one;
+    if (!one) { kidOneLast = ''; return ''; }
+    var done = S.checks[Logic.checkKey(kid.id, bag.date)] || [];
+    var list = kidOneList(bag);
+    var left = list.filter(function (it) { return done.indexOf(it.name) < 0; });
+    var it = left[0] || null;
+    var picEl = $('kid-one-pic'), nameEl = $('kid-one-name'), placeEl = $('kid-one-place'), leftEl = $('kid-one-left');
+    var inBtn = box.querySelector('[data-act="kid-one-in"]');
+    leftEl.textContent = left.length + '/' + list.length;
+    leftEl.setAttribute('aria-label', list.length + '개 가운데 ' + left.length + '개 남았어요');
+    if (!it) {
+      picEl.innerHTML = '<span class="kid-one-all" aria-hidden="true">✓</span>';
+      picEl.removeAttribute('data-g');
+      nameEl.textContent = list.length ? '다 넣었어요!' : '넣을 물건이 없어요';
+      placeEl.textContent = '';
+      placeEl.hidden = true;
+      inBtn.disabled = true;
+      inBtn.removeAttribute('data-name');
+      kidOneLast = '';
+      return '';
+    }
+    var q = it.qty > 1 ? ' ×' + it.qty : '';
+    picEl.innerHTML = itemPic(it);
+    picEl.setAttribute('data-g', pageGroup(it));
+    nameEl.textContent = it.name + q;
+    var place = Logic.placeOf(S, it.name);
+    placeEl.textContent = place ? '📍 ' + place : '';
+    placeEl.hidden = !place;
+    inBtn.disabled = false;
+    inBtn.setAttribute('data-name', it.name);
+    inBtn.setAttribute('aria-label', it.name + ' 넣었어요');
+    if (it.name !== kidOneLast) {
+      kidOneLast = it.name;
+      // 새 물건이 들어올 때 살짝 튀어나온다 (body.reduce 에서는 CSS 가 움직임을 끈다)
+      var card = box.querySelector('.kid-one-card');
+      if (card) { card.classList.remove('kid-one-next'); void card.offsetWidth; card.classList.add('kid-one-next'); }
+      if (speakFn) speakFn(it.name + (place ? ', ' + place : ''));
+    }
+    return it.name;
   }
   // '어제 넣은 것 그대로 n개': 앞 학교 가는 날 챙겼고 오늘도 있는 물건(아침 물건 빼고) 가운데 아직 안 챙긴 것. 0개면 버튼을 그리지 않는다
   function carryLeft(S, kid, bag, done) {
@@ -2699,7 +2800,7 @@ var UI = (function () {
     showBsMenu: showBsMenu, bsMenuOpen: bsMenuOpen, stepBsMenu: stepBsMenu,
     $: $, esc: esc, stripFade: stripFade, fadeIn: fadeIn, setTabBadge: setTabBadge, packPic: packPic, packPicId: packPicId, renderPackPics: renderPackPics, MINI_PICS: MINI_PICS,transit: transit, show: show, placeTabInd: placeTabInd, openSheet: openSheet, closeSheet: closeSheet, openSheets: openSheets, isOpen: isOpen,
     toast: toast, hideToast: hideToast, fieldErr: fieldErr, clearErr: clearErr, flash: flash,
-    setPage: setPage, welcomeDemo: welcomeDemo, renderWelcomeTry: renderWelcomeTry, tryProgress: tryProgress, TRY_PICS: TRY_PICS, setArt: setArt, setBagItems: setBagItems,renderKids: renderKids, renderKidAvatars: renderKidAvatars, renderKidGrades: renderKidGrades, renderKidBagColors: renderKidBagColors, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, showBagAdd: showBagAdd, pageOfCell: pageOfCell, fullestBagPage: fullestBagPage, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
+    setPage: setPage, welcomeDemo: welcomeDemo, renderWelcomeTry: renderWelcomeTry, tryProgress: tryProgress, TRY_PICS: TRY_PICS, setArt: setArt, setBagItems: setBagItems,renderKids: renderKids, renderKidAvatars: renderKidAvatars, renderKidGrades: renderKidGrades, renderKidBagColors: renderKidBagColors, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, renderKidOne: renderKidOne, setSpeak: setSpeak, showBagAdd: showBagAdd, pageOfCell: pageOfCell, fullestBagPage: fullestBagPage, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
     fly: fly, stamp: stamp, showBubble: showBubble, showPlaceEdit: showPlaceEdit, showPicEdit: showPicEdit, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, stickSticker: stickSticker, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
     renderWeek: renderWeek, renderDay: renderDay, renderEdit: renderEdit, setEditOff: setEditOff, renderCellSheet: renderCellSheet, renderCopyRow: renderCopyRow, renderKidAfter: renderKidAfter, renderKidNote: renderKidNote, renderTplPreview: renderTplPreview, renderTplPick: renderTplPick, tplPreviewWeek: tplPreviewWeek, shortName: shortName,
     renderPacks: renderPacks, renderPackItems: renderPackItems, renderDaily: renderDaily, renderNoteItems: renderNoteItems, renderSupplies: renderSupplies,

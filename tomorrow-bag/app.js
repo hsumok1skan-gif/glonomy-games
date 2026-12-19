@@ -4,6 +4,7 @@
   var S = null;                 // 저장되는 데이터
   var V = {                     // 화면 상태 (저장하지 않음)
     screen: 'bag', offset: 0, pg: {}, kidMode: false, cal: null,
+    kidOne: false,                                         // R-143 아이가 챙겨요에서 물건을 하나씩 크게 볼지 ('하나씩' 칩)
     term: '',                                              // R-104 시간표 탭에서 고른 학기 시간표 시작 날 ('' = 지금)
     noteQ: '', noteCat: 'all', noteSort: 'base',          // 알림장 준비물 찾기·거르기·순서
     noteMore: false,                                       // 알림장 '더 찾기' 펼침 (열 때마다 접힘)
@@ -243,6 +244,7 @@
       window.speechSynthesis.speak(u);
     } catch (e) { /* 읽어 주지 못해도 앱은 돈다 */ }
   }
+  UI.setSpeak(speak);   // R-143 하나씩 모드에서 새 물건 이름을 읽어 준다
 
   // ---- 진동: 진동이 되는 기기에서만 짧게 (설정 → 화면 색 → 진동) ----
   function haptic(ms) {
@@ -874,18 +876,22 @@
     // 다시 그리지 않은 경우에도 가방 탭 배지를 맞춘다 (오늘 밤 가방일 때만)
     else if (k === Logic.bagDate(now(), S.settings, S, kid)) UI.setTabBadge(Logic.nightDone(S, kid, bag) ? 0 : pr.total - pr.done);
     var cell = UI.cellByName(name);
+    // R-143 하나씩 모드는 칸 격자가 숨어 있으니 큰 그림(#kid-one)에서 가방 입구로 날린다
+    var one = V.kidMode && V.kidOne && i < 0 ? $('kid-one') : null;
     if (i < 0) {
-      UI.stamp(cell);
-      UI.fly(cell, V.kidMode);
+      UI.stamp(one ? $('kid-one-pic') : cell);
+      UI.fly(one || cell, V.kidMode);
       UI.avaCheer('hop');   // 시트 제목의 아이 얼굴이 폴짝 뛴다
       (V.kidMode ? SFX.inKid : SFX.in)();
-      if (V.kidMode) speak(name + ' 쏙');   // 글자를 아직 잘 못 읽는 아이도 무엇을 넣었는지 듣는다
+      // 하나씩에서는 '쏙' 대신 다음 물건 이름을 읽어 준다 (speak 가 앞 말을 끊으므로 둘 중 하나만)
+      if (V.kidMode && !one) speak(name + ' 쏙');   // 글자를 아직 잘 못 읽는 아이도 무엇을 넣었는지 듣는다
       haptic(V.kidMode ? [12, 40, 12] : 12);
+      if (one) UI.renderKidOne(S, V, kid, bag);   // 날아간 뒤 다음 물건 (남은 것이 없으면 아래 completeBag)
       // 아침에 넣을 물건만 남아도 밤에는 다 챙긴 것으로 친다. 아침 물건을 하나씩 넣을 때는(가방 화면 아침 줄) 다 넣었을 때만 다시 띄운다
       if ((pr.total && pr.done === pr.total) || (!wasNight && Logic.nightDone(S, kid, bag))) completeBag(kid, k);
       // 처음 챙긴 뒤 한 번만 길게 누르기를 알려 준다 ('알겠어요'를 누르면 다음 쪽으로)
       else if (!V.kidMode && !S.settings.holdTipSeen && UI.showHoldTip(cell)) seeHoldTip();   // 말풍선이 그 칸을 가리키는 동안은 옮기지 않는다
-      else { autoNextPage(); if (cell) sinkLater(name); }
+      else if (!one) { autoNextPage(); if (cell) sinkLater(name); }
     } else {
       SFX.out(); haptic(6);
       if (cell) sinkLater(name);   // 다시 뺀 칸은 안 챙긴 칸 맨 뒤로 돌아온다
@@ -1188,6 +1194,40 @@
     var pr = Logic.progress(S, kid, bag);
     if (on && ((pr.total && pr.done === pr.total) || Logic.nightDone(S, kid, bag))) completeBag(kid, k);
   }
+  // R-144 첫 가방 시트의 '늘 넣어 두는 것' 줄: 칩을 누르면 그 물건을 S.always 에 넣거나 뺀다(norm·소문자 비교).
+  // 줄에서 여러 개를 연달아 고르므로 알림·다 챙김 창은 띄우지 않고 시트만 다시 그린다(다 챙김은 '다 골랐어요' 뒤에)
+  function alwaysPick(name) {
+    var kid = curKid();
+    if (!kid || V.kidMode || !name) return;
+    if (!Array.isArray(S.always)) S.always = [];
+    var n = Logic.norm(name), key = n.toLowerCase();
+    var before = S.always.length;
+    S.always = S.always.filter(function (m) { return Logic.norm(m).toLowerCase() !== key; });
+    var on = S.always.length === before;
+    if (on) S.always.push(n);
+    var k = bagKey();
+    refreshHistory(kid, k);
+    save();
+    var bag = Logic.buildBag(S, kid, k);
+    if (UI.isOpen('sheet-bag')) UI.renderBagSheet(S, V, kid, bag);
+    renderAll();
+    SFX.page();
+  }
+  // R-144 '다 골랐어요': 다시 묻지 않게 alwaysAsked=true 로 저장하고 줄을 지운다. 되돌리기 토스트로 줄을 다시 열 수 있다
+  function alwaysAskDone() {
+    var kid = curKid();
+    if (!kid || V.kidMode) return;
+    rememberUndo();
+    S.settings.alwaysAsked = true;
+    save();
+    var box = document.getElementById('always-ask');
+    if (box && box.parentNode) box.parentNode.removeChild(box);
+    var bag = Logic.buildBag(S, kid, bagKey());
+    var pr = Logic.progress(S, kid, bag);
+    var n = (S.always || []).length;
+    UI.toast(n ? '늘 넣어 두는 것 ' + n + '개는 누르지 않아도 챙긴 것으로 세요' : '이제 묻지 않아요. 칸을 길게 누르면 언제든 고를 수 있어요', true);
+    if (pr.total && pr.done === pr.total) completeBag(kid, bagKey());
+  }
   // R-110 길게 누른 칸의 '꾸러미에서 빼기': 그날 그 물건을 넣은 수업·방과후 꾸러미(buildBag 의 sources 에 이름이 든 것)에서
   // 그 물건을 아예 지운다. 다음 날부터 그 꾸러미 날에도 나오지 않는다. 묻고 나서 하고, 되돌리기 토스트를 띄운다
   function packItemOut(name) {
@@ -1296,6 +1336,25 @@
     if (kid) UI.renderBagSheet(S, V, kid, Logic.buildBag(S, kid, bagKey()));
     SFX.inKid();
     UI.toast('아이가 챙겨요! 칸을 눌러 가방에 쏙 넣어요');
+  }
+  // R-143 '하나씩'/'모두 보기' 칩: 아이가 챙겨요 안에서만 바꾼다
+  function kidOneToggle() {
+    var kid = curKid();
+    if (!kid || !V.kidMode) return;
+    V.kidOne = !V.kidOne;
+    UI.renderBagSheet(S, V, kid, Logic.buildBag(S, kid, bagKey()));
+    SFX.page();
+    haptic(8);
+    var t = V.kidOne ? $('kid-one') && $('kid-one').querySelector('[data-act="kid-one-in"]') : $('kid-one-toggle');
+    if (t && !t.disabled) { try { t.focus({ preventScroll: true }); } catch (e) { /* 포커스 못 해도 된다 */ } }
+  }
+  // R-143 '넣었어요': 그 물건 이름으로 칸 누르기(toggleCheck)와 같은 흐름 — 날기·소리·스티커·다 챙김까지 그대로
+  function kidOneIn(b) {
+    var kid = curKid(), name = b && b.getAttribute('data-name');
+    if (!kid || !V.kidMode || !V.kidOne || !name || b.disabled) return;
+    var done = S.checks[Logic.checkKey(kid.id, bagKey())] || [];
+    if (done.indexOf(name) >= 0) { UI.renderKidOne(S, V, kid, Logic.buildBag(S, kid, bagKey())); return; }   // 빨리 두 번 눌러도 다시 빼지 않는다
+    toggleCheck(b);
   }
   function kidModeOff() {
     V.kidMode = false;
@@ -3128,6 +3187,8 @@
     'tpl-paste': tplPaste,
     'stay-toggle': function (b) { stayToggle(b.getAttribute('data-name')); },
     'always-toggle': function (b) { alwaysToggle(b.getAttribute('data-name')); },
+    'always-pick': function (b) { alwaysPick(b.getAttribute('data-name')); },
+    'always-ask-done': alwaysAskDone,
     'place-edit': function (b) { placeEdit(b.getAttribute('data-name')); },
     'place-save': function (b) { placeSave(b.getAttribute('data-name')); },
     'stay-textbooks': stayTextbooks,
@@ -3137,6 +3198,8 @@
       changeStay(function () { S.stay.splice(i, 1); }, name + '은(는) 다시 가방에 넣어요');
     },
     'kid-mode': toggleKidMode,
+    'kid-one-toggle': kidOneToggle,
+    'kid-one-in': kidOneIn,
     'pg': function (b) {
       var id = b.getAttribute('data-pg');
       if (id === 'bag') clearTimeout(sinkTimer);
@@ -3405,7 +3468,7 @@
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
     'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-term': 'termNew', 'week-term': 'kid', 'week-term-del': 'kid', 'form-after': 'after', 'form-event': 'kid',
-    'check': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'bag-handoff': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'always-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-who-set': 'homeWho', 'rule-suggest-add': 'kid', 'rule-suggest-no': 'kid',
+    'check': 'kid', 'kid-one-in': 'kid', 'kid-one-toggle': 'kid', 'always-pick': 'kid', 'always-ask-done': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'bag-handoff': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'always-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-who-set': 'homeWho', 'rule-suggest-add': 'kid', 'rule-suggest-no': 'kid',
     'teach-add': 'teach', 'teach-item-del': 'teach', 'form-teacher': 'teach', 'teach-share': 'teach', 'teach-copy': 'teach', 'teach-edit': 'teach', 'family-share': 'family', 'family-copy': 'family',
     'times-default': 'times', 'form-times': 'times', 'help-step': 'help', 'kid-after-pack': 'kidAfter', 'kid-after-day': 'kidAfter', 'kid-after-who': 'kidAfter',
     'kid-next': 'kidAfter', 'kid-back': 'kidAfter', 'kid-skip': 'kidAfter', 'kid-after-add': 'kidAfter', 'kid-after-remove': 'kidAfter',

@@ -85,7 +85,8 @@ var Store = (function () {
         firstBagSeen: false,                                // 아이를 넣자마자 보여 준 처음 가방 카드를 닫았다
         coachSeen: false,                                    // 가방 시트에서 처음 한 칸을 눌러 봤다 (누르기 안내를 끈다)
         holdTipSeen: false,                                  // 처음 챙긴 뒤 길게 누르기 말풍선을 봤거나 직접 길게 눌러 봤다
-        tourSeen: false                                      // 첫 가방 화면 4걸음 안내('예시로 둘러보기' 또는 '시작하기' 뒤)를 끝냈거나 건너뛰었다
+        alwaysAsked: false,                                  // R-144 첫 가방 시트에서 '늘 넣어 두는 것' 고르기 줄을 '다 골랐어요'로 닫았다
+        tourSeen: false                                     // 첫 가방 화면 4걸음 안내('예시로 둘러보기' 또는 '시작하기' 뒤)를 끝냈거나 건너뛰었다
       }
     };
   }
@@ -188,6 +189,7 @@ var Store = (function () {
     if (typeof d.settings.installAsked !== 'boolean') d.settings.installAsked = false;   // R-90
     if (typeof d.settings.inviteAsked !== 'boolean') d.settings.inviteAsked = false;     // R-96
     if (typeof d.settings.siblingAsked !== 'boolean') d.settings.siblingAsked = false;   // R-102
+    if (typeof d.settings.alwaysAsked !== 'boolean') d.settings.alwaysAsked = false;     // R-144
     if (!Array.isArray(d.settings.holidays)) d.settings.holidays = [];
     // 약속 상: n 은 0~60 정수, prize 는 앞뒤 빈칸을 뺀 20자 이하 글, since 는 YYYY-MM-DD 일 때만 남긴다
     var go = d.settings.goal;

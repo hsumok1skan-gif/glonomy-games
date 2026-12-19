@@ -62,11 +62,23 @@
       <div class="sheet-head">
         <h2 id="bs-title">가방</h2>
         <button class="btn small kid-btn" type="button" id="kid-mode" data-act="kid-mode" aria-pressed="false">아이가 챙겨요</button>
+        <!-- R-143 아이가 챙겨요일 때만 보이는 '하나씩'/'모두 보기' 칩 -->
+        <button class="chip kid-one-chip" type="button" id="kid-one-toggle" data-act="kid-one-toggle" aria-pressed="false" hidden>하나씩</button>
         <button class="icon-btn adult-only" type="button" data-act="close" aria-label="닫기">✕</button>
       </div>
       <div id="bs-kids" class="chips one-line bs-kids adult-only" role="group" aria-label="아이 바꾸기"></div>
       <div id="bs-band" class="band" data-band="bag" role="group" aria-label="쪽"></div>
       <div id="bs-pages" class="fill"></div>
+      <!-- R-143 아이가 챙겨요 하나씩: 아직 챙기지 않은 물건 하나만 크게, '넣었어요' 를 누르면 다음 물건 -->
+      <div id="kid-one" class="kid-one" hidden>
+        <div class="kid-one-card">
+          <span id="kid-one-pic" class="it-ic kid-one-pic" aria-hidden="true"></span>
+          <div id="kid-one-name" class="kid-one-name" aria-live="polite"></div>
+          <div id="kid-one-place" class="kid-one-place"></div>
+          <div id="kid-one-left" class="kid-one-left">0/0</div>
+        </div>
+        <button class="btn main wide kid-one-in" type="button" data-act="kid-one-in">넣었어요</button>
+      </div>
       <div id="bag-add-row" class="bag-add-row adult-only" hidden>
         <div class="row">
           <input id="bag-add" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="예: 우산" aria-label="이날 가방에 더 넣을 물건">
