@@ -356,9 +356,10 @@ body.reduce .group-title.just-done::after { animation: none; display: none; }
 .check[data-g=daily] .it-ic { border-radius: 50%; background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 .check[data-g=morning] .it-ic { border-radius: 50%; background: var(--soft); color: var(--gold); }
 .check[data-g=wear] .it-ic { border-radius: 50%; background: var(--subsoft); color: var(--accent-deep); box-shadow: inset 0 0 0 1px var(--sub); }
-/* R-142 교과서·공책·책 칸: 그 교시 과목 색(--c, :root 변수만)으로 그림을 칠하고 아래에 과목 짧은 이름 */
+/* R-142 교과서·공책·책 칸: 그 교시 과목 색(--c, :root 변수만)으로 그림을 칠하고 과목 짧은 이름 표 */
+/* R-145 과목 표는 그림 오른쪽 위 모서리에 붙여 아래 이름 글자를 덮지 않는다(표 아래 끝이 그림 박스 아래 끝보다 위) */
 .check[data-subj] .it-ic { position: relative; color: var(--c); box-shadow: inset 0 0 0 2px var(--c); }
-.check .subj-tag { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); padding: 0 5px; border-radius: 999px; font-size: var(--t-1); font-weight: 800; line-height: 1.4; white-space: nowrap; color: var(--on-accent); background: var(--c); pointer-events: none; }
+.check .subj-tag { position: absolute; top: -4px; right: -8px; z-index: 1; padding: 0 5px; border-radius: 999px; font-size: var(--t-1); font-weight: 800; line-height: 1.4; white-space: nowrap; color: var(--on-accent); background: var(--c); pointer-events: none; }
 .check.done .it-ic { opacity: 0.45; transform: scale(0.85); }
 /* 칸을 위로 튕겨 가방에 넣기 (R-82): 끄는 동안 그림이 손가락을 바로 따라오고 칸·쪽 밖으로 나와 보인다 */
 #sheet-bag .check:not(.out-cell):not(.add-cell) { touch-action: none; }
@@ -490,6 +491,17 @@ body.reduce .bs-menu:not([hidden]) { animation: none; }
 .bubble .tiny { color: var(--bg); opacity: 0.85; flex: 1 1 100%; }
 .bubble .btn { color: var(--ink); }
 .bubble .bubble-place { flex: 1 1 100%; font-weight: 700; }
+/* R-146 접힌 말풍선은 '이름 + 버튼 3개'가 한 줄: 이름이 길면 줄여 보이고 버튼은 줄지 않는다 */
+.bubble > b { flex: 1 1 0; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bubble > .btn.small { flex: none; padding: 6px 10px; }
+/* R-146 '더 보기'로 펴는 나머지 동작: 말풍선 한 줄을 다 쓰는 4열 격자 (칸마다 선 그림 + 짧은 이름) */
+.bubble #bubble-more { flex: 1 1 100%; padding-top: 6px; }
+.bubble .bm-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.bubble .bm-cell { min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 2px; border: 0; border-radius: 10px; font: inherit; font-size: var(--t-1); line-height: 1.2; text-align: center; color: var(--ink); background: var(--bg); cursor: pointer; }
+.bubble .bm-cell svg { width: 22px; height: 22px; flex: none; }
+.bubble .bm-cell[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.bubble .bm-cell:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.bubble .bm-cell:active { transform: scale(0.96); }
 .bubble .bubble-place-edit { flex: 1 1 100%; display: flex; flex-direction: column; gap: 4px; }
 /* R-112 말풍선 안 칸 그림 고르기: 칩 44px, 많으면 말풍선 안에서 스크롤 */
 .bubble .pic-pick { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }

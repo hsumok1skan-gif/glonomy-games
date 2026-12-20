@@ -134,25 +134,47 @@ var UI = (function () {
   // ---- 알림 ----
   var toastTimer = null;
   // undo: true 면 '되돌리기', 'draft' 면 R-114 아이 넣기 '처음부터' 버튼
-  // R-141 알림 자리: 맨 위 열린 창이 .sheet 를 가진 시트면 그 시트의 .bs-foot(없거나 안 보이면 .sheet) 윗변보다 8px 위에 띄운다.
+  // R-141·R-147 알림 자리: 맨 위 열린 창이 .sheet 를 가진 시트면, 그 시트 안의 .bs-foot · #bs-pages .dots · .pager 가운데
+  // 보이는(크기 0이 아닌) 것의 윗변 최솟값보다 8px 위에 띄운다(쪽 점·'모두 ✓'·칸 격자를 가리지 않게). 보이는 것이 없으면 .sheet 윗변.
+  // 위로 비킬 자리가 160px 안 되면 시트 위쪽(#bs-band 아래, 없으면 시트 윗변 아래)에 두고 class 'top' 을 붙인다.
   // 열린 시트가 없으면 style.bottom 을 비워 CSS 기본값(.toast bottom: 92px)으로 둔다.
-  function toastTop() {
+  var TOAST_AVOID = ['.bs-foot', '#bs-pages .dots', '.pager'];
+  function toastSheet() {
     var on = openSheets();
     if (!on.length) return null;
-    var sh = on[on.length - 1].querySelector('.sheet');
-    if (!sh) return null;
-    var foot = sh.querySelector('.bs-foot');
-    var r = foot ? foot.getBoundingClientRect() : null;
-    if (!r || (!r.width && !r.height)) r = sh.getBoundingClientRect();   // adult-only 로 숨은 줄이면 시트 윗변
-    return r.top;
+    return on[on.length - 1].querySelector('.sheet');
+  }
+  function toastTop(sh) {
+    var top = null;
+    TOAST_AVOID.forEach(function (sel) {
+      Array.prototype.forEach.call(sh.querySelectorAll(sel), function (el) {
+        var r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return;   // adult-only·아이 '하나씩' 등으로 숨은 것은 빼고
+        if (top === null || r.top < top) top = r.top;
+      });
+    });
+    return top === null ? sh.getBoundingClientRect().top : top;
   }
   function placeToast() {
     var t = $('toast');
     if (!t) return;
-    var top = toastTop();
+    var sh = toastSheet();
+    if (!sh) { t.style.bottom = ''; t.style.top = ''; t.classList.remove('top'); return; }
     var h = window.innerHeight || document.documentElement.clientHeight;
-    if (top === null) { t.style.bottom = ''; return; }
-    t.style.bottom = Math.max(8, Math.round(h - Math.min(top, h) + 8)) + 'px';
+    var top = Math.min(toastTop(sh), h);
+    if (top >= 160) {
+      t.classList.remove('top');
+      t.style.top = '';
+      t.style.bottom = Math.max(8, Math.round(h - top + 8)) + 'px';
+      return;
+    }
+    // 위로 비킬 자리가 모자라면 시트 위쪽 띠 아래로
+    var band = sh.querySelector('#bs-band, .band');
+    var br = band ? band.getBoundingClientRect() : null;
+    var y = (br && (br.width || br.height)) ? br.bottom : sh.getBoundingClientRect().top;
+    t.classList.add('top');
+    t.style.bottom = 'auto';
+    t.style.top = Math.max(8, Math.round(y + 8)) + 'px';
   }
   var toastPlaceTimer = null;
   function toast(msg, undo) {
@@ -1325,27 +1347,68 @@ var UI = (function () {
   // 길게 누르면: 왜 필요한지 + '내일은 빼기' · '아침에 넣기'/'밤에 넣기' · '늘 학교에 둬요' (아이가 챙겨요일 때는 이유만)
   // R-95 place: 그 물건의 집 안 놓는 곳 (있으면 '📍 거실 서랍' 한 줄, 아이가 챙겨요에서도 보인다. '놓는 곳' 버튼은 어른만)
   // R-107 bought: 그 물건이 이미 살 것(S.buy)에 있으면 true → '살 것에서 빼기', 아니면 '다 떨어졌어요' (어른만)
+  // R-146 어른 모드: #bubble 바로 안에는 버튼 3개만 — '내일은 빼기'(skip-item), 그 물건에 맞는 것 1개
+  //   ('냈어요' note-delivered 가 있으면 그것, 없으면 '아침에 넣기' morning-toggle), '더 보기'(bubble-more, aria-expanded).
+  //   나머지 동작은 <div id="bubble-more" role="menu" hidden> 안 .bm-grid(4열, 칸마다 선 그림 + 짧은 이름)에 넣고
+  //   '더 보기'를 누르면 펼친다 (ACTIONS['bubble-more'] → toggleBubbleMore). data-act 이름과 동작은 예전 그대로다
+  var BM_IC = {   // 24×24 선 그림 (stroke currentColor)
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+    wear: '<path d="M8 4l-4 3 2 4 2-1v10h8V10l2 1 2-4-4-3c-1 1.5-2.5 2-4 2s-3-.5-4-2z"/>',
+    school: '<path d="M3 10l9-6 9 6M5 10v10h14V10M10 20v-5h4v5"/>',
+    always: '<rect x="5" y="7" width="14" height="13" rx="3"/><path d="M9 7V5h6v2M9 13l2 2 4-4"/>',
+    place: '<path d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>',
+    buy: '<path d="M4 5h2l2 10h10l2-7H7"/><circle cx="9" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/>',
+    out: '<rect x="4" y="6" width="16" height="13" rx="2"/><path d="M9 12h6"/>',
+    pic: '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 18l5-5 3 3 2-2 4 4"/>'
+  };
+  function bmCell(act, nm, ic, short, full, extra) {
+    return '<button class="bm-cell" type="button" role="menuitem" data-act="' + act + '" data-name="' + nm + '" aria-label="' + full + '"' + (extra || '') + '>' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + BM_IC[ic] + '</svg>' +
+      '<span>' + short + '</span></button>';
+  }
   function showBubble(btn, it, word, kidMode, place, bought) {
     var b = $('bubble'), sheet = b.parentNode;
-    b.innerHTML = '<b>' + esc(it.name) + '</b>' +
+    var nm = esc(it.name);
+    var note = it.group === 'note' && it.dues && it.dues.length;
+    // R-134 기한 알림장 물건이면 '냈어요' (누르면 그 알림장 기한까지 다시 넣지 않는다, 아이가 챙겨요에서도)
+    var noteBtn = note ? '<button class="btn small" type="button" data-act="note-delivered" data-name="' + nm + '" data-notes="' + esc(it.dues.join(',')) + '">냈어요</button>' : '';
+    var morningFull = it.morning ? '밤에 넣기' : '아침에 넣기';
+    var grid = (note ? bmCell('morning-toggle', nm, it.morning ? 'moon' : 'sun', it.morning ? '밤에' : '아침에', morningFull) : '') +
+      bmCell('wear-toggle', nm, 'wear', it.wear ? '가방에' : '입고 가요', it.wear ? '가방에 넣어요' : '입고 가요') +
+      bmCell('stay-toggle', nm, 'school', it.stay ? '학교 말고' : '학교에 둬요', it.stay ? '학교에 두지 않아요' : '늘 학교에 둬요') +
+      // R-140 늘 가방에 들어 있는 물건(필통·손수건): 누르지 않아도 챙긴 것으로 센다
+      bmCell('always-toggle', nm, 'always', it.always ? '매일 확인' : '늘 가방에', it.always ? '매일 확인할래요' : '늘 가방에 있어요', ' aria-pressed="' + !!it.always + '"') +
+      bmCell('place-edit', nm, 'place', '놓는 곳', '놓는 곳') +
+      bmCell('buy-mark', nm, 'buy', bought ? '살 것 빼기' : '다 떨어짐', bought ? '살 것에서 빼기' : '다 떨어졌어요', ' aria-pressed="' + !!bought + '"') +
+      // R-110 수업·방과후 꾸러미에서 온 물건이면 그 꾸러미에서 아예 뺀다 (다음부터 안 나온다)
+      (it.group === 'class' || it.group === 'after' ? bmCell('pack-item-out', nm, 'out', '꾸러미 빼기', '꾸러미에서 빼기') : '') +
+      // R-112 칸 그림을 직접 고른다 (이름으로 못 찾아 가방 그림이 된 물건도 알맞은 그림으로)
+      bmCell('pic-edit', nm, 'pic', '그림', '그림 바꾸기');
+    // 차례: 이름 + 버튼(한 줄) → 놓는 곳 → 출처 글 → (펼치면) 나머지 동작 격자
+    b.innerHTML = '<b title="' + nm + '">' + nm + '</b>' +
+      (kidMode ? noteBtn :
+        '<button class="btn small" type="button" data-act="skip-item" data-name="' + nm + '">' + word + '은 빼기</button>' +
+        (note ? noteBtn : '<button class="btn small" type="button" data-act="morning-toggle" data-name="' + nm + '">' + morningFull + '</button>') +
+        '<button class="btn small bubble-more-btn" type="button" data-act="bubble-more" aria-haspopup="menu" aria-expanded="false" aria-controls="bubble-more">더 보기</button>') +
       (place ? '<span class="bubble-place">📍 ' + esc(place) + '</span>' : '') +
-      (kidMode ? '' : '<button class="btn small" type="button" data-act="skip-item" data-name="' + esc(it.name) + '">' + word + '은 빼기</button>' +
-        '<button class="btn small" type="button" data-act="morning-toggle" data-name="' + esc(it.name) + '">' + (it.morning ? '밤에 넣기' : '아침에 넣기') + '</button>' +
-        '<button class="btn small" type="button" data-act="wear-toggle" data-name="' + esc(it.name) + '">' + (it.wear ? '가방에 넣어요' : '입고 가요') + '</button>' +
-        '<button class="btn small" type="button" data-act="stay-toggle" data-name="' + esc(it.name) + '">' + (it.stay ? '학교에 두지 않아요' : '늘 학교에 둬요') + '</button>' +
-        // R-140 늘 가방에 들어 있는 물건(필통·손수건): 누르지 않아도 챙긴 것으로 센다
-        '<button class="btn small" type="button" data-act="always-toggle" data-name="' + esc(it.name) + '" aria-pressed="' + !!it.always + '">' + (it.always ? '매일 확인할래요' : '늘 가방에 있어요') + '</button>' +
-        '<button class="btn small" type="button" data-act="place-edit" data-name="' + esc(it.name) + '">놓는 곳</button>' +
-        '<button class="btn small" type="button" data-act="buy-mark" data-name="' + esc(it.name) + '" aria-pressed="' + !!bought + '">' + (bought ? '살 것에서 빼기' : '다 떨어졌어요') + '</button>' +
-        // R-110 수업·방과후 꾸러미에서 온 물건이면 그 꾸러미에서 아예 뺀다 (다음부터 안 나온다)
-        (it.group === 'class' || it.group === 'after' ? '<button class="btn small" type="button" data-act="pack-item-out" data-name="' + esc(it.name) + '">꾸러미에서 빼기</button>' : '') +
-        // R-112 칸 그림을 직접 고른다 (이름으로 못 찾아 가방 그림이 된 물건도 알맞은 그림으로)
-        '<button class="btn small" type="button" data-act="pic-edit" data-name="' + esc(it.name) + '">그림 바꾸기</button>') +
-      // R-134 기한 알림장 물건이면 '냈어요' (누르면 그 알림장 기한까지 다시 넣지 않는다, 아이가 챙겨요에서도)
-      (it.group === 'note' && it.dues && it.dues.length ? '<button class="btn small" type="button" data-act="note-delivered" data-name="' + esc(it.name) + '" data-notes="' + esc(it.dues.join(',')) + '">냈어요</button>' : '') +
-      '<span class="tiny">' + esc(it.sources.join(' · ')) + '</span>';
+      '<span class="tiny">' + esc(it.sources.join(' · ')) + '</span>' +
+      (kidMode ? '' : '<div id="bubble-more" role="menu" aria-label="' + nm + ' 더 할 수 있는 것" hidden><div class="bm-grid">' + grid + '</div></div>');
     b.hidden = false;
+    b._anchor = btn;
     placeBubble(b, sheet, btn);
+  }
+  // R-146 '더 보기': 나머지 동작 묶음(#bubble-more)의 hidden·aria-expanded 를 뒤집고 placeBubble 로 자리를 다시 잡는다
+  function toggleBubbleMore(open) {
+    var b = $('bubble'), box = $('bubble-more');
+    if (!b || b.hidden || !box) return false;
+    var btn = b.querySelector('[data-act="bubble-more"]');
+    if (open === undefined) open = box.hidden;
+    box.hidden = !open;
+    if (btn) { btn.setAttribute('aria-expanded', String(!!open)); btn.textContent = open ? '접기' : '더 보기'; }
+    if (b._anchor && b._anchor.isConnected) placeBubble(b, b.parentNode, b._anchor);
+    if (open) { var first = box.querySelector('button'); if (first) try { first.focus(); } catch (e) { /* 초점을 못 줘도 누를 수 있다 */ } }
+    return !!open;
   }
   // R-95 말풍선 안에서 놓는 곳 쓰기: input#place-input(20자) + 저장 (비우고 저장하면 지운다)
   function showPlaceEdit(name, place) {
@@ -2801,7 +2864,7 @@ var UI = (function () {
     $: $, esc: esc, stripFade: stripFade, fadeIn: fadeIn, setTabBadge: setTabBadge, packPic: packPic, packPicId: packPicId, renderPackPics: renderPackPics, MINI_PICS: MINI_PICS,transit: transit, show: show, placeTabInd: placeTabInd, openSheet: openSheet, closeSheet: closeSheet, openSheets: openSheets, isOpen: isOpen,
     toast: toast, hideToast: hideToast, fieldErr: fieldErr, clearErr: clearErr, flash: flash,
     setPage: setPage, welcomeDemo: welcomeDemo, renderWelcomeTry: renderWelcomeTry, tryProgress: tryProgress, TRY_PICS: TRY_PICS, setArt: setArt, setBagItems: setBagItems,renderKids: renderKids, renderKidAvatars: renderKidAvatars, renderKidGrades: renderKidGrades, renderKidBagColors: renderKidBagColors, kidAvaHTML: kidAvaHTML, avaCheer: avaCheer, renderBag: renderBag, renderBagSheet: renderBagSheet, renderKidOne: renderKidOne, setSpeak: setSpeak, showBagAdd: showBagAdd, pageOfCell: pageOfCell, fullestBagPage: fullestBagPage, updateBag: updateBag, updateOut: updateOut, cellByName: cellByName, nextBagPage: nextBagPage, focusBagPage: focusBagPage, sinkCell: sinkCell,
-    fly: fly, stamp: stamp, showBubble: showBubble, showPlaceEdit: showPlaceEdit, showPicEdit: showPicEdit, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, stickSticker: stickSticker, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
+    fly: fly, stamp: stamp, showBubble: showBubble, toggleBubbleMore: toggleBubbleMore, showPlaceEdit: showPlaceEdit, showPicEdit: showPicEdit, showHoldTip: showHoldTip, hideBubble: hideBubble, bubbleOpen: bubbleOpen, renderDone: renderDone, stickSticker: stickSticker, confetti: confetti, renderCal: renderCal, renderUpcoming: renderUpcoming, renderWeekBag: renderWeekBag,
     renderWeek: renderWeek, renderDay: renderDay, renderEdit: renderEdit, setEditOff: setEditOff, renderCellSheet: renderCellSheet, renderCopyRow: renderCopyRow, renderKidAfter: renderKidAfter, renderKidNote: renderKidNote, renderTplPreview: renderTplPreview, renderTplPick: renderTplPick, tplPreviewWeek: tplPreviewWeek, shortName: shortName,
     renderPacks: renderPacks, renderPackItems: renderPackItems, renderDaily: renderDaily, renderNoteItems: renderNoteItems, renderSupplies: renderSupplies,
     renderEvents: renderEvents, renderKidPick: renderKidPick, renderMore: renderMore, renderLook: renderLook, renderTimes: renderTimes, renderKidsSheet: renderKidsSheet, renderGuards: renderGuards, renderHomeWho: renderHomeWho, renderDays: renderDays,

@@ -3178,6 +3178,7 @@
     'bag-handoff': bagHandoff,
     'bs-more': function () { UI.showBsMenu(!UI.bsMenuOpen(), true); },   // R-139 가방 시트 아래 줄 ⋯ 메뉴
     'skip-item': function (b) { skipItem(b.getAttribute('data-name')); },
+    'bubble-more': function () { UI.toggleBubbleMore(); },   // R-146 말풍선 '더 보기' (나머지 동작 펴고 접기)
     'note-delivered': function (b) { noteDelivered(b.getAttribute('data-name'), (b.getAttribute('data-notes') || '').split(',')); },
     'morning-toggle': function (b) { morningToggle(b.getAttribute('data-name')); },
     'wear-toggle': function (b) { wearToggle(b.getAttribute('data-name')); },
