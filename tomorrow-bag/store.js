@@ -57,6 +57,7 @@ var Store = (function () {
       ruleNo: [],                                           // R-131 '알림장에 자주 와요' 에서 '괜찮아요' 한 것 ['요일|norm·소문자 이름'] (다시 권하지 않는다)
       checks: {},
       skips: {},
+      homeChecks: {},                                        // R-149 하교 때 집에 가져왔다고 표시한 것 { '아이 id|날짜': ['체육복'] }
       outs: {},                                              // 어제 가방에서 꺼냈다고 표시한 물건 (챙김 수·기록에는 넣지 않는다)
       dayEdits: {},                                          // 이날만 바꾼 것 { '아이|날짜': { p: {교시번호(1부터): 꾸러미 id 또는 null}, after: {방과후 id: {who, off}} } }
       history: [],
@@ -211,6 +212,9 @@ var Store = (function () {
     Object.keys(d.skips).forEach(function (k) { if (!Array.isArray(d.skips[k])) delete d.skips[k]; });
     if (typeof d.outs !== 'object' || !d.outs || Array.isArray(d.outs)) d.outs = {};
     Object.keys(d.outs).forEach(function (k) { if (!Array.isArray(d.outs[k])) delete d.outs[k]; });
+    // R-149 하교 때 가져온 것 { Logic.checkKey(아이 id, 날짜): [이름] }: 객체가 아니면 {}, 값이 배열이 아니면 그 키를 지운다
+    if (typeof d.homeChecks !== 'object' || !d.homeChecks || Array.isArray(d.homeChecks)) d.homeChecks = {};
+    Object.keys(d.homeChecks).forEach(function (k) { if (!Array.isArray(d.homeChecks[k])) delete d.homeChecks[k]; });
     if (typeof d.dayEdits !== 'object' || !d.dayEdits || Array.isArray(d.dayEdits)) d.dayEdits = {};
     Object.keys(d.dayEdits).forEach(function (k) {
       var e = d.dayEdits[k];

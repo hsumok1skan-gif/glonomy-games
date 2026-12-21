@@ -1228,6 +1228,30 @@
     UI.toast(n ? '늘 넣어 두는 것 ' + n + '개는 누르지 않아도 챙긴 것으로 세요' : '이제 묻지 않아요. 칸을 길게 누르면 언제든 고를 수 있어요', true);
     if (pr.total && pr.done === pr.total) completeBag(kid, bagKey());
   }
+  // R-149 하교 줄 칩: 앞 학교 가는 날(Logic.prevSchoolDay(bagKey()))의 하교 물건(homeItems)을 가져왔다고 표시하거나 지운다.
+  // S.homeChecks[Logic.checkKey(kid.id, 그날)] 배열에 이름을 넣고 뺀다(norm·소문자 비교). 되돌리기 토스트
+  function homeCheck(name) {
+    var kid = curKid();
+    if (!kid || !name) return;
+    var hk = Logic.prevSchoolDay(bagKey(), (S.settings && S.settings.holidays) || []);
+    var n = Logic.norm(name), key = n.toLowerCase();
+    var ok = Logic.homeItems(S, kid, hk).some(function (h) { return Logic.norm(h.name).toLowerCase() === key; });
+    if (!ok) return;
+    rememberUndo();
+    if (typeof S.homeChecks !== 'object' || !S.homeChecks || Array.isArray(S.homeChecks)) S.homeChecks = {};
+    var ck = Logic.checkKey(kid.id, hk);
+    var arr = Array.isArray(S.homeChecks[ck]) ? S.homeChecks[ck] : [];
+    var before = arr.length;
+    arr = arr.filter(function (x) { return Logic.norm(x).toLowerCase() !== key; });
+    var on = arr.length === before;
+    if (on) arr.push(n);
+    if (arr.length) S.homeChecks[ck] = arr; else delete S.homeChecks[ck];
+    save();
+    renderAll();
+    var left = Logic.homeLeft(S, kid, hk).length;
+    if (on) SFX.page();
+    UI.toast(on ? n + ' 가져왔어요' + (left ? ' · 남은 것 ' + left + '개' : ' · 하교 물건 다 가져왔어요') : n + ' 가져옴 표시를 지웠어요', true);
+  }
   // R-110 길게 누른 칸의 '꾸러미에서 빼기': 그날 그 물건을 넣은 수업·방과후 꾸러미(buildBag 의 sources 에 이름이 든 것)에서
   // 그 물건을 아예 지운다. 다음 날부터 그 꾸러미 날에도 나오지 않는다. 묻고 나서 하고, 되돌리기 토스트를 띄운다
   function packItemOut(name) {
@@ -3190,6 +3214,7 @@
     'always-toggle': function (b) { alwaysToggle(b.getAttribute('data-name')); },
     'always-pick': function (b) { alwaysPick(b.getAttribute('data-name')); },
     'always-ask-done': alwaysAskDone,
+    'home-check': function (b) { homeCheck(b.getAttribute('data-name')); },
     'place-edit': function (b) { placeEdit(b.getAttribute('data-name')); },
     'place-save': function (b) { placeSave(b.getAttribute('data-name')); },
     'stay-textbooks': stayTextbooks,
@@ -3469,7 +3494,7 @@
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
     'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-term': 'termNew', 'week-term': 'kid', 'week-term-del': 'kid', 'form-after': 'after', 'form-event': 'kid',
-    'check': 'kid', 'kid-one-in': 'kid', 'kid-one-toggle': 'kid', 'always-pick': 'kid', 'always-ask-done': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'bag-handoff': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'always-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-who-set': 'homeWho', 'rule-suggest-add': 'kid', 'rule-suggest-no': 'kid',
+    'check': 'kid', 'kid-one-in': 'kid', 'kid-one-toggle': 'kid', 'always-pick': 'kid', 'always-ask-done': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'bag-handoff': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'always-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-check': 'kid', 'home-who-set': 'homeWho', 'rule-suggest-add': 'kid', 'rule-suggest-no': 'kid',
     'teach-add': 'teach', 'teach-item-del': 'teach', 'form-teacher': 'teach', 'teach-share': 'teach', 'teach-copy': 'teach', 'teach-edit': 'teach', 'family-share': 'family', 'family-copy': 'family',
     'times-default': 'times', 'form-times': 'times', 'help-step': 'help', 'kid-after-pack': 'kidAfter', 'kid-after-day': 'kidAfter', 'kid-after-who': 'kidAfter',
     'kid-next': 'kidAfter', 'kid-back': 'kidAfter', 'kid-skip': 'kidAfter', 'kid-after-add': 'kidAfter', 'kid-after-remove': 'kidAfter',

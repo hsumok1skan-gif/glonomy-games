@@ -61,7 +61,8 @@
     <div class="bag-body">
       <div class="sheet-head">
         <h2 id="bs-title">가방</h2>
-        <button class="btn small kid-btn" type="button" id="kid-mode" data-act="kid-mode" aria-pressed="false">아이가 챙겨요</button>
+        <!-- R-148 글자 버튼 대신 44×44 둥근 아이콘 버튼 (아이 얼굴 + 별). 켜지면 aria-pressed=true, 길게 눌러 끄기는 app.js onDown 그대로 -->
+        <button class="icon-btn kid-btn" type="button" id="kid-mode" data-act="kid-mode" aria-pressed="false" aria-label="아이가 챙겨요"><svg class="ic ic-kid" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="13" r="7"/><path d="M8.5 15.5c1.4 1.3 3.6 1.3 5 0"/><path d="M8.6 11.5h.01M13.4 11.5h.01"/><path d="M19 2.5l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2L16.1 4.6l2-.3z"/></svg></button>
         <!-- R-143 아이가 챙겨요일 때만 보이는 '하나씩'/'모두 보기' 칩 -->
         <button class="chip kid-one-chip" type="button" id="kid-one-toggle" data-act="kid-one-toggle" aria-pressed="false" hidden>하나씩</button>
         <button class="icon-btn adult-only" type="button" data-act="close" aria-label="닫기">✕</button>

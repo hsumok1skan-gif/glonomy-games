@@ -155,11 +155,33 @@ var UI = (function () {
     });
     return top === null ? sh.getBoundingClientRect().top : top;
   }
+  // R-150 가방 시트가 맨 위면 알림을 가방 덮개(.bag-lid) 안 한 줄로 둔다(띠·'늘 넣어 둬요' 줄·칸을 덮지 않게)
+  function clearLid(t) {
+    t.classList.remove('in-lid');
+    t.style.left = ''; t.style.height = ''; t.style.maxWidth = '';
+  }
+  function placeLid(t, sh) {
+    var dim = sh.closest ? sh.closest('#sheet-bag') : null;
+    if (!dim) return false;
+    var lid = sh.querySelector('.bag-lid');
+    var lr = lid ? lid.getBoundingClientRect() : null;
+    if (!lr || !lr.width || !lr.height) return false;
+    t.classList.remove('top');
+    t.classList.add('in-lid');
+    t.style.bottom = 'auto';
+    t.style.top = lr.top + 'px';
+    t.style.height = Math.min(lr.height, 34) + 'px';
+    t.style.left = (lr.left + lr.width / 2) + 'px';
+    t.style.maxWidth = Math.max(120, lr.width - 16) + 'px';
+    return true;
+  }
   function placeToast() {
     var t = $('toast');
     if (!t) return;
     var sh = toastSheet();
-    if (!sh) { t.style.bottom = ''; t.style.top = ''; t.classList.remove('top'); return; }
+    if (!sh) { t.style.bottom = ''; t.style.top = ''; t.classList.remove('top'); clearLid(t); return; }
+    if (placeLid(t, sh)) return;
+    clearLid(t);
     var h = window.innerHeight || document.documentElement.clientHeight;
     var top = Math.min(toastTop(sh), h);
     if (top >= 160) {
@@ -185,7 +207,7 @@ var UI = (function () {
     placeToast();
     // 시트가 막 열리는 중이면(아래에서 올라오는 움직임) 움직임이 끝난 뒤 한 번 더 잰다
     clearTimeout(toastPlaceTimer);
-    toastPlaceTimer = setTimeout(placeToast, 260);
+    toastPlaceTimer = setTimeout(function () { placeToast(); toastPlaceTimer = setTimeout(placeToast, 240); }, 260);
     transit($('toast'), true);
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { transit($('toast'), false); }, undo ? 5000 : 2200);
@@ -790,11 +812,21 @@ var UI = (function () {
         }).join('') + '</span>';
     }
     // 하교 때 집에 가져올 것: 그날 '집에' 규칙(실내화·주말 숙제)과 쓰고 난 체육복·빈 도시락통
-    var home = Logic.homeItems(S, kid, k);
+    // R-149 가방 화면은 다음 날 가방을 보이므로 하교 줄은 앞 학교 가는 날(Logic.prevSchoolDay(k))의 하교 물건이다.
+    //        칩은 버튼: 누르면 가져왔다고 표시하거나 지운다(app.js home-check, S.homeChecks[Logic.checkKey(kid.id, 그날)]).
+    //        가져온 것은 .done 과 ✓
+    var homeK = Logic.prevSchoolDay(k, (S.settings && S.settings.holidays) || []);
+    var home = Logic.homeItems(S, kid, homeK);
     if (home.length) {
-      ex += '<span class="xg home-line" id="home-line" role="group" aria-label="하교 때 집에 가져올 것"><span class="xhead">하교</span>' +
+      var hGot = {};
+      (((S.homeChecks || {})[Logic.checkKey(kid.id, homeK)]) || []).forEach(function (x) { hGot[Logic.norm(x).toLowerCase()] = true; });
+      var hLeft = Logic.homeLeft(S, kid, homeK).length;
+      ex += '<span class="xg home-line" id="home-line" role="group" data-k="' + homeK + '" aria-label="' + esc(Logic.shortLabel(homeK) + ' 하교 때 집에 가져올 것, ' + (hLeft ? hLeft + '개 남음' : '다 가져왔어요')) + '"><span class="xhead">하교</span>' +
         home.map(function (x) {
-          return '<span class="ls home" title="' + esc(x.why) + '"><span class="it-ic" aria-hidden="true">' + pic(x.name) + '</span>' + esc(x.name) + '</span>';
+          var got = !!hGot[Logic.norm(x.name).toLowerCase()];
+          return '<button class="ls home' + (got ? ' done' : '') + '" type="button" data-act="home-check" data-name="' + esc(x.name) + '" aria-pressed="' + got + '" title="' + esc(x.why) + '"' +
+            ' aria-label="' + esc(x.name + (got ? ', 가져왔어요. 누르면 표시 지우기' : ', 누르면 가져왔다고 표시')) + '">' +
+            '<span class="it-ic" aria-hidden="true">' + pic(x.name) + '</span>' + esc(x.name) + (got ? '<span class="hc-mark" aria-hidden="true">✓</span>' : '') + '</button>';
         }).join('') + '</span>';
     }
     // 밤 물건을 다 챙겼으면 아침에 넣을 물건
@@ -965,7 +997,8 @@ var UI = (function () {
     $('bs-kids').innerHTML = bh;
     var kb = $('kid-mode');
     kb.setAttribute('aria-pressed', String(!!V.kidMode));
-    kb.textContent = V.kidMode ? '아이가 챙겨요 ✓' : '아이가 챙겨요';
+    kb.setAttribute('aria-label', '아이가 챙겨요');   // R-148 글자 대신 SVG 아이콘만 (켜짐은 aria-pressed 와 accent 바탕으로)
+    kb.title = V.kidMode ? '아이가 챙겨요 (길게 누르면 꺼져요)' : '아이가 챙겨요';
     var miss = Logic.missCounts(S.history, kid.id, Logic.addDays(bag.date, -30), bag.date);
     var diff = Logic.bagDiff(S, kid, bag.date);
     var outDone = S.outs[Logic.checkKey(kid.id, bag.date)] || [];

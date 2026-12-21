@@ -429,7 +429,8 @@ body.reduce .bag-sheet.opening .mouth, body.reduce .bag-sheet.opening .check { a
 body.reduce .mouth, body.reduce .bag-lid { animation: none !important; }
 .bag-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: var(--bg); padding: 10px var(--gap) calc(12px + env(safe-area-inset-bottom)); border-left: 6px solid var(--bag, var(--accent)); border-right: 6px solid var(--bag, var(--accent)); }   /* R-106 아이 가방 색 */
 .bag-body .sheet-head h2 { font-size: var(--t-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kid-btn[aria-pressed="true"] { background: var(--gold); color: var(--on-accent); border-color: var(--gold); }
+.kid-btn { width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); }   /* R-148 */
+.kid-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .bag-sheet.kid .adult-only { display: none; }
 /* R-143 아이가 챙겨요 하나씩: 물건 하나만 크게 + '넣었어요' */
 .kid-one-chip { flex: none; min-height: 44px; }
@@ -581,7 +582,7 @@ body.reduce .dw-cell.stuck .stk { animation: none; }
 .kid-ava .stk-pic { width: 16px; height: 16px; }
 .kid-ava.big { width: 48px; height: 48px; border-width: 3px; align-self: flex-end; margin-left: -28px; }
 .kid-ava.big .stk-pic { width: 32px; height: 32px; }
-#bs-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--t-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* R-139 */
+#bs-title { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; font-size: var(--t-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* R-139 */
 #bs-title > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bag-sheet.kid #bs-title .kid-ava { width: 34px; height: 34px; }
 .bag-sheet.kid #bs-title .kid-ava .stk-pic { width: 22px; height: 22px; }
@@ -752,6 +753,11 @@ body.reduce .strip button.home-pk { transition: none; }
 .xg.home-line .xhead { background: var(--accent-deep); }
 .strip .ls.home { display: inline-flex; align-items: center; gap: 4px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--accent-deep); }
 .strip .ls.home .it-ic { flex: none; width: 1.2em; height: 1.2em; color: var(--accent-deep); }
+/* R-149 하교 칩은 버튼(data-act="home-check"): 가져온 것은 .done — 초록 바탕과 ✓ */
+.strip button.ls.home { color: var(--ink); font: inherit; font-size: var(--t-2); }
+.strip button.ls.home.done { background: var(--ok); color: var(--on-accent); box-shadow: none; }
+.strip button.ls.home.done .it-ic { color: var(--on-accent); }
+.strip .ls.home .hc-mark { font-weight: 700; margin-left: 2px; }
 .item-area { height: min(40dvh, 300px); flex: none; margin-top: 8px; }
 .item-area .check .x { position: absolute; top: 2px; right: 6px; font-size: var(--t-1); color: var(--muted); }
 .sup-area { height: min(30dvh, 200px); flex: none; }
@@ -1161,6 +1167,11 @@ body.reduce .bad { animation: none; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; visibility: visible; }
 .toast button { background: transparent; border: 1px solid var(--bg); color: var(--bg); border-radius: 10px; min-height: 44px; padding: 4px 10px; cursor: pointer; font-weight: 700; transition: transform 0.1s, background var(--dur); }
 .toast button:active { transform: scale(0.94); background: var(--muted); }
+/* R-150 가방 시트에서는 가방 덮개(.bag-lid) 안 한 줄 (top·height·left 는 ui.js placeLid 가 .bag-lid 크기대로) */
+.toast.in-lid { transform: translate(-50%, 0); max-height: 34px; padding: 0 4px 0 12px; gap: 8px; border-radius: 999px; font-size: var(--t-1); white-space: nowrap; overflow: visible; }
+.toast.in-lid #toast-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast.in-lid button { position: relative; flex: none; min-height: 0; height: 26px; padding: 0 10px; line-height: 1; font-size: var(--t-1); border-radius: 999px; }
+.toast.in-lid button::after { content: ''; position: absolute; left: -4px; right: -4px; top: -9px; bottom: -9px; }   /* 보이는 크기는 26px, 누르는 자리는 44px */
 .warn-bar { flex: none; background: var(--soft); color: var(--danger); font-size: var(--t-2); padding: 6px var(--gap); display: none; }
 .warn-bar.on { display: block; }
 
