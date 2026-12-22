@@ -68,7 +68,11 @@
         <button class="icon-btn adult-only" type="button" data-act="close" aria-label="닫기">✕</button>
       </div>
       <div id="bs-kids" class="chips one-line bs-kids adult-only" role="group" aria-label="아이 바꾸기"></div>
-      <div id="bs-band" class="band" data-band="bag" role="group" aria-label="쪽"></div>
+      <!-- R-152 쪽 띠 앞 '쪽별'/'자리별' 칩: 누르면 가방 시트 쪽을 집 안 놓는 곳마다 나눈다 (S.settings.bagOrder) -->
+      <div class="bs-band-row">
+        <button class="chip bs-order" type="button" id="bs-order" data-act="bs-order" aria-pressed="false" aria-label="집 안 자리 순서로 보기">쪽별</button>
+        <div id="bs-band" class="band" data-band="bag" role="group" aria-label="쪽"></div>
+      </div>
       <div id="bs-pages" class="fill"></div>
       <!-- R-143 아이가 챙겨요 하나씩: 아직 챙기지 않은 물건 하나만 크게, '넣었어요' 를 누르면 다음 물건 -->
       <div id="kid-one" class="kid-one" hidden>

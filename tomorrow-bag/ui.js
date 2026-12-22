@@ -877,17 +877,35 @@ var UI = (function () {
   // 자주 덜 챙긴 물건(최근 30일 2번 이상)은 말없이 그 쪽 맨 앞 칸에 놓기만 한다
   // 어제 가방에만 있던 물건(out)은 맨 끝 '꺼낼 것' 쪽에
   // 챙긴 물건(done)은 같은 쪽(g) 안에서 안 챙긴 물건 뒤로 가라앉는다(R-70). 자주 덜 챙긴 것 맨 앞은 안 챙긴 것들 안에서만
-  function bagPages(bag, miss, per, out, done) {
+  // R-152 쪽 나누기 기준: S.settings.bagOrder 'place' 이면 Logic.placeGroups 묶음마다 쪽 하나(키 'p0'·'p1'…, 놓는 곳이 없는 물건은
+  // 맨 끝 'pz' = '자리 안 정함'), 아니면 예전대로 알림장·수업… 쪽. keyOf(it) 는 그 물건의 쪽 키, order 는 쪽 차례, name 은 띠 이름
+  var PLACE_NONE = '자리 안 정함';
+  function isPlaceOrder(S) { return !!(S && S.settings && S.settings.bagOrder === 'place'); }
+  function bagGroups(S, bag) {
+    if (!isPlaceOrder(S)) return { place: false, keyOf: pageGroup, order: PAGE_G, name: PAGE_NAME };
+    var map = {}, order = [], name = {};
+    Logic.placeGroups(S, bag).forEach(function (pg, i) {
+      var key = pg.place ? 'p' + i : 'pz';
+      order.push(key);
+      name[key] = pg.place || PLACE_NONE;
+      pg.items.forEach(function (it) { map[it.name] = key; });
+    });
+    order.push('out');
+    name.out = PAGE_NAME.out;
+    return { place: true, keyOf: function (it) { return map[it.name] || 'pz'; }, order: order, name: name };
+  }
+  function bagPages(bag, miss, per, out, done, bg) {
     done = done || [];
+    bg = bg || bagGroups(null, bag);
     var by = {};
     bag.items.forEach(function (it, i) {
-      var g = pageGroup(it);
+      var g = bg.keyOf(it);
       var d = done.indexOf(it.name) >= 0 ? 1 : 0;
       (by[g] || (by[g] = [])).push({ it: it, i: i, d: d, first: !d && (miss[Logic.norm(it.name).toLowerCase()] || 0) >= 2 ? 1 : 0 });
     });
     if (out.length) by.out = out.map(function (name, i) { return { it: { name: name }, i: i, d: 0, first: 0 }; });
     var pages = [];
-    PAGE_G.forEach(function (g) {
+    bg.order.forEach(function (g) {
       var list = by[g];
       if (!list) return;
       list.sort(function (a, b) { return (a.d - b.d) || (b.first - a.first) || (a.i - b.i); });
@@ -919,8 +937,10 @@ var UI = (function () {
     var pk = subjPackOf(S, it);   // R-142 과목 표시 + 과목 색 (--c)
     var st = typeof i === 'number' ? '--i:' + Math.min(i, 11) : '';
     if (pk) st += (st ? ';' : '') + '--c:var(' + cellColor(pk) + ')';
-    return '<button class="check' + (on ? ' done' : '') + (al ? ' always' : '') + '"' + (st ? ' style="' + st + '"' : '') + ' type="button" data-act="check" data-g="' + pageGroup(it) + '"' + (pk ? ' data-subj="' + esc(pk.id || pk.name) + '"' : '') + ' data-name="' + esc(it.name) + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + (q ? ' ' + q + '개' : '') + (pk ? ', ' + esc(pk.name) + ' 시간' : '') + (al ? ', 늘 가방에 있음' : '') + (it.wear ? ', 입고 갈 것 (꺼내 두기)' : '') + (isNew ? ', 어제 없던 물건' : '') + (place ? ', 놓는 곳 ' + esc(place) : '') + '">' +
-      (isNew ? '<span class="new-tag" aria-hidden="true">새로</span>' : '') +
+    // R-151 한 칸에 꼬리표는 하나만: 과목 표가 있는 칸은 '새로' 표 대신 .check.is-new(왼쪽 위 점 하나)
+    var newTag = isNew && !pk, newDot = isNew && !!pk;
+    return '<button class="check' + (on ? ' done' : '') + (al ? ' always' : '') + (newDot ? ' is-new' : '') + '"' + (st ? ' style="' + st + '"' : '') + ' type="button" data-act="check" data-g="' + pageGroup(it) + '"' + (pk ? ' data-subj="' + esc(pk.id || pk.name) + '"' : '') + ' data-name="' + esc(it.name) + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + (q ? ' ' + q + '개' : '') + (pk ? ', ' + esc(pk.name) + ' 시간' : '') + (al ? ', 늘 가방에 있음' : '') + (it.wear ? ', 입고 갈 것 (꺼내 두기)' : '') + (isNew ? ', 어제 없던 물건' : '') + (place ? ', 놓는 곳 ' + esc(place) : '') + '">' +
+      (newTag ? '<span class="new-tag" aria-hidden="true">새로</span>' : '') +
       (al ? '<span class="always-stamp" aria-hidden="true">✓ 늘</span>' : '') +
       '<span class="it-ic">' + itemPic(it) + (pk ? '<span class="subj-tag" aria-hidden="true">' + esc(UI.shortName(pk)) + '</span>' : '') + '</span><span class="nm">' + esc(it.name) + (q ? ' <span class="qty" aria-hidden="true">×' + q + '</span>' : '') + '</span>' +
       (place ? '<span class="place" aria-hidden="true">📍 ' + esc(place) + '</span>' : '') +
@@ -965,10 +985,10 @@ var UI = (function () {
     }
     return best;
   }
-  function groupCounts(bag, done) {
-    var cnt = {};
+  function groupCounts(bag, done, bg) {
+    var cnt = {}, keyOf = bg ? bg.keyOf : pageGroup;
     bag.items.forEach(function (it) {
-      var g = pageGroup(it);
+      var g = keyOf(it);
       var c = cnt[g] || (cnt[g] = { d: 0, t: 0 });
       c.t++;
       if (it.always || done.indexOf(it.name) >= 0) c.d++;   // R-140 늘 가방 물건은 챙긴 것
@@ -1000,31 +1020,49 @@ var UI = (function () {
     kb.setAttribute('aria-label', '아이가 챙겨요');   // R-148 글자 대신 SVG 아이콘만 (켜짐은 aria-pressed 와 accent 바탕으로)
     kb.title = V.kidMode ? '아이가 챙겨요 (길게 누르면 꺼져요)' : '아이가 챙겨요';
     var miss = Logic.missCounts(S.history, kid.id, Logic.addDays(bag.date, -30), bag.date);
-    var diff = Logic.bagDiff(S, kid, bag.date);
+    // R-153 앞 학교 가는 날 가방을 챙긴 적이 없으면(첫날·예시 처음) 비교할 가방이 없으니 '새로' 표·'꺼낼 것' 쪽을 그리지 않는다
+    var hasPrev = Logic.hasPrevBag(S, kid, bag.date);
+    var diff = hasPrev ? Logic.bagDiff(S, kid, bag.date) : { add: [], out: [] };
     var outDone = S.outs[Logic.checkKey(kid.id, bag.date)] || [];
     var per = V.kidMode ? 9 : 12;
-    var pages = bagPages(bag, miss, per, diff.out, done);
+    var bg = bagGroups(S, bag);   // R-152 쪽별 · 자리별
+    var ob = $('bs-order');
+    if (ob) {
+      ob.setAttribute('aria-pressed', String(bg.place));
+      ob.textContent = bg.place ? '자리별' : '쪽별';
+      ob.setAttribute('aria-label', bg.place ? '집 안 자리 순서로 보는 중 (누르면 쪽별)' : '알림장·수업 쪽별로 보는 중 (누르면 자리별)');
+    }
+    var pages = bagPages(bag, miss, per, diff.out, done, bg);
     // 어른이 챙길 때: 알림장 쪽 마지막 칸 자리에 '+ 물건' 칸 (알림장 쪽이 없으면 첫 쪽 앞에 새 알림장 쪽, 꽉 찼으면 그 뒤에 새 쪽)
     // 이 칸은 물건이 아니라 Logic.progress 수에 들지 않는다
+    // R-152 자리별이면 새 물건은 놓는 곳이 없으니 '자리 안 정함'(pz) 쪽 끝에 (없으면 '꺼낼 것' 앞에 새 쪽)
     if (!V.kidMode) {
+      var addG = bg.place ? 'pz' : 'note';
       var lastNote = -1;
-      for (var pi = 0; pi < pages.length; pi++) if (pages[pi].g === 'note') lastNote = pi;
-      if (lastNote < 0) pages.unshift({ g: 'note', rows: [], add: true });
-      else if (pages[lastNote].rows.length >= per) pages.splice(lastNote + 1, 0, { g: 'note', rows: [], add: true });
+      for (var pi = 0; pi < pages.length; pi++) if (pages[pi].g === addG) lastNote = pi;
+      if (lastNote < 0) {
+        if (!bg.place) pages.unshift({ g: 'note', rows: [], add: true });
+        else {
+          var at = pages.length;
+          while (at > 0 && pages[at - 1].g === 'out') at--;
+          pages.splice(at, 0, { g: 'pz', rows: [], add: true });
+        }
+      }
+      else if (pages[lastNote].rows.length >= per) pages.splice(lastNote + 1, 0, { g: addG, rows: [], add: true });
       else pages[lastNote].add = true;
     }
     var cur = Math.max(0, Math.min(V.pg.bag || 0, pages.length - 1));
     var curG = pages[cur] ? pages[cur].g : '';
-    var cnt = groupCounts(bag, done);
+    var cnt = groupCounts(bag, done, bg);
     if (diff.out.length) cnt.out = { d: diff.out.filter(function (x) { return outDone.indexOf(x) >= 0; }).length, t: diff.out.length };
     var band = '';
-    PAGE_G.forEach(function (g) {
+    bg.order.forEach(function (g) {
       var c = cnt[g];
       if (!c) return;
       var first = 0;
       for (var i = 0; i < pages.length; i++) if (pages[i].g === g) { first = i; break; }
-      band += '<button class="group-title g-' + g + (c.d === c.t ? ' all-done' : '') + (g === curG ? ' on' : '') + '" type="button" data-act="pg" data-pg="bag" data-n="' + first + '" data-g="' + g + '">' +
-        PAGE_NAME[g] + ' <span class="g-count" aria-label="' + c.t + '개 가운데 ' + c.d + '개 ' + (g === 'out' ? '꺼냄' : '챙김') + '">' + c.d + '/' + c.t + '</span></button>';
+      band += '<button class="group-title g-' + g + (bg.place && g !== 'out' ? ' g-place' : '') + (c.d === c.t ? ' all-done' : '') + (g === curG ? ' on' : '') + '" type="button" data-act="pg" data-pg="bag" data-n="' + first + '" data-g="' + g + '">' +
+        esc(bg.name[g]) + ' <span class="g-count" aria-label="' + c.t + '개 가운데 ' + c.d + '개 ' + (g === 'out' ? '꺼냄' : '챙김') + '">' + c.d + '/' + c.t + '</span></button>';
     });
     $('bs-band').innerHTML = band;
     if (!cur) $('bs-band').scrollLeft = 0;   // 다시 열면 띠도 첫 쪽 이름부터
@@ -1035,7 +1073,7 @@ var UI = (function () {
     var html = pages.map(function (p) {
       return { g: p.g, html: '<div class="grid' + (V.kidMode ? ' c3' : '') + '">' + p.rows.map(function (r, j) {
         var name = r.it.name;
-        return p.g === 'out' ? outCellHTML(name, outDone.indexOf(name) >= 0, j) : cellHTML(r.it, done.indexOf(name) >= 0, diff.add.indexOf(name) >= 0, j, V.kidMode ? Logic.placeOf(S, name) : '', S);
+        return p.g === 'out' ? outCellHTML(name, outDone.indexOf(name) >= 0, j) : cellHTML(r.it, done.indexOf(name) >= 0, hasPrev && diff.add.indexOf(name) >= 0, j, V.kidMode ? Logic.placeOf(S, name) : '', S);
       }).join('') + (p.add ? addCellHTML(p.rows.length) : '') + '</div>' };
     });
     if (!html.length) html = [{ g: '', html: miniEmpty('bag', '챙길 물건이 없어요',{ act: 'note-new', label: '+ 알림장' }) }];
@@ -1081,6 +1119,7 @@ var UI = (function () {
       '<div class="chips one-line aa-chips">' + chips + '</div>' +
       '<button class="btn small aa-done" type="button" data-act="always-ask-done">다 골랐어요</button></div>';
     var band = $('bs-band');
+    if (band.parentNode && band.parentNode.classList.contains('bs-band-row')) band = band.parentNode;   // R-152 '쪽별'/'자리별' 칩과 띠를 묶은 줄 바로 아래
     band.insertAdjacentHTML('afterend', h);
     var row = $('always-ask').querySelector('.aa-chips');
     if (row) { row.scrollLeft = keepX; fadeSoon(row); }
@@ -1306,10 +1345,11 @@ var UI = (function () {
     var on = done.indexOf(name) >= 0;
     btn.classList.toggle('done', on);
     btn.setAttribute('aria-pressed', String(on));
-    var g = pageGroup(item);
+    var bg = bagGroups(S, bag);   // R-152 자리별이면 띠 키도 자리 묶음 키
+    var g = bg.keyOf(item);
     var head = document.querySelector('#bs-band .group-title[data-g="' + g + '"]');
     if (head) {
-      var c = groupCounts(bag, done)[g] || { d: 0, t: 0 };
+      var c = groupCounts(bag, done, bg)[g] || { d: 0, t: 0 };
       var wasDone = head.classList.contains('all-done');
       head.classList.toggle('all-done', c.d === c.t);
       if (!wasDone && c.t > 0 && c.d === c.t) bandCheer(head);

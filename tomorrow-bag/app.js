@@ -1372,6 +1372,22 @@
     var t = V.kidOne ? $('kid-one') && $('kid-one').querySelector('[data-act="kid-one-in"]') : $('kid-one-toggle');
     if (t && !t.disabled) { try { t.focus({ preventScroll: true }); } catch (e) { /* 포커스 못 해도 된다 */ } }
   }
+  // R-152 가방 시트 '쪽별'/'자리별' 칩: 쪽을 알림장·수업… 쪽 차례와 집 안 놓는 곳 차례 사이로 바꾼다 (첫 쪽부터 다시)
+  function bsOrder() {
+    var kid = curKid();
+    if (!kid) return;
+    S.settings.bagOrder = S.settings.bagOrder === 'place' ? 'group' : 'place';
+    save();
+    clearTimeout(sinkTimer);
+    clearTimeout(pageTimer);
+    V.pg.bag = 0;
+    if (UI.isOpen('sheet-bag')) UI.renderBagSheet(S, V, kid, Logic.buildBag(S, kid, bagKey()));
+    SFX.page();
+    haptic(8);
+    var place = S.settings.bagOrder === 'place';
+    var none = place && !Object.keys(S.places || {}).length;
+    UI.toast(place ? (none ? '놓는 곳을 정하면 자리마다 모여요 (칸을 길게 눌러 놓는 곳)' : '집 안 자리 순서로 챙겨요') : '알림장·수업 쪽별로 챙겨요');
+  }
   // R-143 '넣었어요': 그 물건 이름으로 칸 누르기(toggleCheck)와 같은 흐름 — 날기·소리·스티커·다 챙김까지 그대로
   function kidOneIn(b) {
     var kid = curKid(), name = b && b.getAttribute('data-name');
@@ -3010,7 +3026,8 @@
     var later = Logic.nextSchoolDay(Logic.nextSchoolDay(Logic.nextSchoolDay(next, hs), hs), hs);
     if (Logic.addDays(next, 7) >= later) S.notes.push({ id: Store.uid('n'), kid: id, date: later, title: '현장체험', items: ['돗자리', '물병', '모자'] });
     // 지난 학교 가는 날 8일 기록 (가방 달력에 스티커가 섞여 보이게, 다 챙긴 날 5일)
-    var k = Logic.toKey(now());
+    // R-153 가방 날(next)부터 거슬러 쌓아 앞 학교 가는 날(prevSchoolDay(next))에 늘 기록이 있게 — 예시 가방에 '새로' 표가 보인다
+    var k = next > Logic.toKey(now()) ? next : Logic.toKey(now());
     var part = [false, true, false, true, false, false, true, false];
     for (var i = 0; i < 8; i++) {
       k = Logic.prevSchoolDay(k, hs);
@@ -3226,6 +3243,7 @@
     'kid-mode': toggleKidMode,
     'kid-one-toggle': kidOneToggle,
     'kid-one-in': kidOneIn,
+    'bs-order': bsOrder,
     'pg': function (b) {
       var id = b.getAttribute('data-pg');
       if (id === 'bag') clearTimeout(sinkTimer);
@@ -3494,7 +3512,7 @@
     'pack-add': 'pack', 'pack-pic': 'pack', 'pack-item-del': 'pack', 'pack-del': 'pack', 'after-del': 'after',
     'edit-off': 'edit', 'edit-reset': 'edit', 'form-edit': 'edit',
     'form-note': 'note', 'form-pack': 'pack', 'week-parse': 'weekPaste', 'form-term': 'termNew', 'week-term': 'kid', 'week-term-del': 'kid', 'form-after': 'after', 'form-event': 'kid',
-    'check': 'kid', 'kid-one-in': 'kid', 'kid-one-toggle': 'kid', 'always-pick': 'kid', 'always-ask-done': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'bag-handoff': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'always-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-check': 'kid', 'home-who-set': 'homeWho', 'rule-suggest-add': 'kid', 'rule-suggest-no': 'kid',
+    'check': 'kid', 'kid-one-in': 'kid', 'kid-one-toggle': 'kid', 'bs-order': 'kid', 'always-pick': 'kid', 'always-ask-done': 'kid', 'out-check': 'kid', 'check-all': 'kid', 'bag-add': 'kid', 'bag-add-go': 'kid', 'carry-check': 'kid', 'bag-done': 'kid', 'bag-handoff': 'kid', 'skip-item': 'kid', 'morning-toggle': 'kid', 'wear-toggle': 'kid', 'stay-toggle': 'kid', 'always-toggle': 'kid', 'place-edit': 'kid', 'place-save': 'kid', 'buy-mark': 'kid', 'pre-check': 'kid','pack-item-out': 'kid', 'pic-edit': 'kid', 'pic-set': 'kid', 'home-who': 'kid', 'home-check': 'kid', 'home-who-set': 'homeWho', 'rule-suggest-add': 'kid', 'rule-suggest-no': 'kid',
     'teach-add': 'teach', 'teach-item-del': 'teach', 'form-teacher': 'teach', 'teach-share': 'teach', 'teach-copy': 'teach', 'teach-edit': 'teach', 'family-share': 'family', 'family-copy': 'family',
     'times-default': 'times', 'form-times': 'times', 'help-step': 'help', 'kid-after-pack': 'kidAfter', 'kid-after-day': 'kidAfter', 'kid-after-who': 'kidAfter',
     'kid-next': 'kidAfter', 'kid-back': 'kidAfter', 'kid-skip': 'kidAfter', 'kid-after-add': 'kidAfter', 'kid-after-remove': 'kidAfter',
